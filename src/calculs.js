@@ -38,6 +38,9 @@ const idx=s=>{const a=pm(s);return a.y*12+a.m};
 const periodN=r=>{r=r||R()||{};return Math.max(1,Math.min(360,idx(r.d1||defD1())-idx(r.d0||defD0())+1))};
 const mlab=(i,l,r)=>{r=r||R()||{};const a=pm(r.d0||defD0()),t=a.m+i;return (l=='en'?MEN:M)[t%12]+' '+(a.y+Math.floor(t/12))};
 const ML=()=>Array.from({length:periodN()},(_,i)=>mlab(i,LG));
+// Libellés courts de la barre des mois : « Juin » et « Juil. » restent distincts (et non « Jui. » deux fois).
+const MCF=['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'],MCE=['Jan.','Feb.','Mar.','Apr.','May','June','July','Aug.','Sept.','Oct.','Nov.','Dec.'];
+const mcourt=(i,l,r)=>{r=r||R()||{};const a=pm(r.d0||defD0()),t=a.m+i;return (l=='en'?MCE:MCF)[t%12]+' '+String(a.y+Math.floor(t/12)).slice(-2)};
 const curMo=r=>{if(!r)return 0;const n=new Date(),i=n.getFullYear()*12+n.getMonth()-idx(r.d0||defD0());return Math.max(0,Math.min(periodN(r)-1,i))};
 const sab=(r,id)=>!!(r.sab||{})[id],act=r=>r.mem.filter(x=>!sab(r,x.id));
 const aidOn=(r,k)=>!((r.ai||{})[k]&&r.ai[k].on===false);

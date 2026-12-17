@@ -1,0 +1,13 @@
+{
+  "name": "Djangui CM",
+  "short_name": "Djangui CM",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fff3d6",
+  "theme_color": "#0a8f4f",
+  "icons": [
+    { "src": "logo/logo-cm-final.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
