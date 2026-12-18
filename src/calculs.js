@@ -2,8 +2,9 @@
 const tierOf=(r,m)=>m&&m.tr?(r.tiers||[]).find(t=>t.id==m.tr):null;
 // Montant d'un membre pour un mois : m.h liste les changements {m: mois de départ, a: montant}, triés par mois.
 // Avant le premier changement, c'est le montant de base (libre, palier ou montant de la réunion).
-const mbase=(r,m)=>(m&&+m.c>0)?+m.c:(tierOf(r,m)?+tierOf(r,m).a||0:(+r.mt||0));
-const mamt=(r,m,mois)=>{const h=m&&m.h;if(h&&h.length){const q=mois==null?curMo(r):+mois;let a=null;for(const e of h)if(e.m<=q)a=e.a;if(a!=null)return a}return mbase(r,m)};
+// En ligne, la façon de cotiser (r.mode) décide, exactement comme montant_du sur le serveur.
+const mbase=(r,m)=>r.mode?(m&&sab(r,m.id)?0:r.mode=='libre'?(+r.cmin||0):r.mode=='par_membre'&&m&&m.mm!=null?+m.mm:(+r.mt||0)):(m&&+m.c>0)?+m.c:(tierOf(r,m)?+tierOf(r,m).a||0:(+r.mt||0));
+const mamt=(r,m,mois)=>{const h=!r.mode&&m&&m.h;if(h&&h.length){const q=mois==null?curMo(r):+mois;let a=null;for(const e of h)if(e.m<=q)a=e.a;if(a!=null)return a}return mbase(r,m)};
 // Montant d'un mois : celui figé au paiement s'il existe, sinon celui prévu pour ce mois.
 const montantMois=(r,x,m)=>{const k=m+'-'+x.id,g=(r.cota||{})[k];return r.cot[k]&&g!=null?g:mamt(r,x,m)};
 // Sans mois : le total attendu aujourd'hui. Avec un mois : le total attendu de ce mois.

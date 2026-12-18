@@ -50,7 +50,11 @@ const cotCle=(r,m)=>r.id+'|'+m;
 async function cotCharger(r,m){const cle=cotCle(r,m);COT={cle,lignes:null,attente:true,msg:''};
 const {data,error}=await SB.rpc('cotisations_du_mois',{r:r.id,m:txMois(r,m)});if(COT.cle!==cle)return;
 COT.attente=false;if(error)COT.msg='Chargement impossible : '+error.message;else COT.lignes=data||[];render()}
-const cotVersements=(r,m,id)=>{const t=entTour(r),d=txMois(r,m);return ((r.lotA||{}).versements||[]).filter(x=>x.tour_id==(t&&t.id)&&String(x.mois).slice(0,10)==d&&x.membre_id==id&&x.nature=='cotisation'&&!x.annule_le)};
+const cotVersements=(r,m,id,nature='cotisation')=>{const t=entTour(r),d=txMois(r,m);return ((r.lotA||{}).versements||[]).filter(x=>x.tour_id==(t&&t.id)&&String(x.mois).slice(0,10)==d&&x.membre_id==id&&x.nature==nature&&!x.annule_le)};
+// Un versement déjà enregistré, avec son annulation en deux temps (raison obligatoire).
+function versementUI(vv){return VANN==vv.id
+?`<div class="c" style="margin:4px 0"><div class="mu">Annuler le versement de ${f(+vv.montant_verse)} : écrivez la raison.</div><input class="ac" id="cotr-${vv.id}" placeholder="Raison (obligatoire)"><button class="ac x" onclick="cotAnnulerOk('${vv.id}')">Confirmer l’annulation</button> <button class="ac g" onclick="VANN=null;render()">Garder</button></div>`
+:`<div class="r"><span class="mu">Versement de ${f(+vv.montant_verse)}</span><button class="ac x" onclick="VANN='${vv.id}';render()">Annuler</button></div>`}
 function moisSbUI(r){const t=entTour(r);if(!t)return '<div class="c"><span class="mu">Aucun tour en cours.</span></div>';
 const b=e3Benef(r,mo);
 let h=`<div class="c"><b>Bénéficiaire${b.length>1?'s':''} du mois</b><div style="margin-top:4px">${b.length?b.map(id=>esc(e3Nom(r,id))).join(' + '):'<span class="mu">Personne n’est encore prévu ce mois-ci (onglet Calendrier).</span>'}</div></div>`;
@@ -62,16 +66,16 @@ const bur=txBureau(r)&&!r.off,L=COT.lignes,du=L.reduce((s,x)=>s+(x.sabbatique?0:
 h+=`<div class="c"><div class="mu">${ML()[mo]} : cotisations collectées</div><div class="big">${f(vs)}</div><div class="mu">sur ${f(du)} attendus</div></div><h2>Cotisations</h2><div class="c">`;
 h+=L.map(x=>{const m=e3Fiche(r,x.membre_id);if(!m)return '';const verse=+x.verse,manque=+x.manque;
 const etat=x.sabbatique?'<span class="mu">🌴 Année sabbatique : ne cotise pas</span>'
+:!(+x.du>0)&&!verse&&r.mode!='libre'?'<span class="no">Montant à fixer</span>'
 :x.paye?`<span class="ok">À jour ✓ ${f(verse)}</span>`
 :verse>0?`<span style="color:var(--ac);font-weight:600">Versé ${f(verse)} · manque ${f(manque)}</span>`
 :`<span class="mu">Pas encore cotisé · dû ${f(+x.du)}</span>`;
 let l=`<div style="padding:8px 0;border-bottom:1px solid var(--bd)"><div class="r"><span><b>${esc(m.n)}</b></span>${etat}</div>`;
-if(bur&&!x.sabbatique){if(!x.paye)l+=`<div class="r"><input class="ac" id="cotm-${m.id}" type="number" inputmode="decimal" min="0" step="any" style="width:auto;flex:1" value="${manque>0?manque:+x.du}" aria-label="Montant versé par ${esc(m.n)}"><button class="ac" style="width:auto" onclick="cotVerser('${m.id}')">Cotisé</button></div>`;
-for(const vv of cotVersements(r,mo,m.id))l+=VANN==vv.id
-?`<div class="c" style="margin:4px 0"><div class="mu">Annuler le versement de ${f(+vv.montant_verse)} : écrivez la raison.</div><input class="ac" id="cotr-${vv.id}" placeholder="Raison (obligatoire)"><button class="ac x" onclick="cotAnnulerOk('${vv.id}')">Confirmer l’annulation</button> <button class="ac g" onclick="VANN=null;render()">Garder</button></div>`
-:`<div class="r"><span class="mu">Versement de ${f(+vv.montant_verse)}</span><button class="ac x" onclick="VANN='${vv.id}';render()">Annuler</button></div>`}
+if(bur&&!x.sabbatique){if(!x.paye||!(+x.du>0)&&!verse)l+=`<div class="r"><input class="ac" id="cotm-${m.id}" type="number" inputmode="decimal" min="0" step="any" style="width:auto;flex:1" value="${manque>0?manque:+x.du||''}" aria-label="Montant versé par ${esc(m.n)}"><button class="ac" style="width:auto" onclick="cotVerser('${m.id}')">Cotisé</button></div>`;
+for(const vv of cotVersements(r,mo,m.id))l+=versementUI(vv)}
 return l+'</div>'}).join('')||'<span class="mu">Aucun membre.</span>';
 h+='</div>';
+if(du<=0&&regPeut(r)&&r.mode!='libre'&&L.length)h+='<div class="mu">Fixez d’abord les montants dans les règles de la réunion, en haut de cette page.</div>';
 if(!bur)h+='<div class="mu">Seuls les membres du bureau enregistrent les cotisations.</div>';
 return h}
 function cotVerser(id){const r=R(),montant=+v('cotm-'+id);if(!(montant>0)){ERR='Écrivez le montant versé.';render();return}

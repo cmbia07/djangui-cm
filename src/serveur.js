@@ -18,15 +18,16 @@ const SB_TABLES=[['appartenances','utilisateur_id'],['paliers','id'],['membres',
 function versPrototype(re,d){
 const moisVal=s=>(+String(s).slice(0,4))*12+(+String(s).slice(5,7))-1,base=moisVal(re.debut),mi=s=>moisVal(s)-base,t=k=>d[k]||[],ym7=s=>String(s).slice(0,7),hm=s=>s?String(s).slice(0,5):'';
 const r={id:re.id,n:re.nom,dv:re.monnaie,mt:+re.cotisation||0,rp:+re.cotisation_repas||0,d0:ym7(re.debut),d1:ym7(re.fin),cc:re.indicatif,cf:re.texte_confidentialite||'',bw:!!re.bureau_ecriture,off:!!re.suspendue,lk:!!re.options_verrouillees,ou:re.createur_id,
-fr:{abs:+re.amende_absence||0,lb:+re.amende_retard_fixe||0,lh:+re.amende_retard_heure||0,co:!!re.amendes_consecutives,cn:+re.consecutives_seuil||2,ca:+re.amende_consecutive||0},
+fr:{abs:+re.amende_absence||0,lb:+re.amende_retard_fixe||0,lh:+re.amende_retard_heure||0,co:!!re.amendes_consecutives,cn:+re.consecutives_seuil||2,ca:+re.amende_consecutive||0,cot:+re.amende_cotisation||0},
 ln:{on:!!re.prets_actifs,mois:+re.pret_duree_mois||3,taux:+re.pret_taux||0},bk:{on:!!re.banque_active,t:+re.banque_taux||0},vl:{on:!!re.avis_actif,anon:!!re.avis_anonyme},
-tiers:[],mem:[],anc:[],sab:{},cot:{},cota:{},cotr:{},cotra:{},be:{},bm:{},sd:{},sh:{},at:{},lt:{},wv:{},fi:[],en:[],am:[],lo:[],bd:[],no:{},cr:{},ai:{},w:[],bu:{},lg:[],vat:{},pa:!!re.pin_actif};
+tiers:[],mem:[],anc:[],sab:{},cot:{},cota:{},cotr:{},cotra:{},be:{},bm:{},sd:{},sh:{},at:{},lt:{},wv:{},fi:[],en:[],am:[],lo:[],bd:[],no:{},cr:{},ai:{},w:[],bu:{},lg:[],vat:{},pa:!!re.pin_actif,
+mode:re.mode_cotisation||'',cmin:+re.cotisation_minimum||0,ins:+re.inscription||0,fo:+re.fonds_montant||0,rang:+re.seance_rang||3,jr:Array.isArray(re.jours_seance)?re.jours_seance:[],rle:re.regles_le||null};
 if(re.telephones_bureau_seulement===false)r.hp=false;
 r.tiers=t('paliers').map(x=>({id:x.id,n:x.nom,a:+x.montant}));
 const tel={},hist={};for(const x of t('membres_contacts'))tel[x.membre_id]=x.telephone;
 for(const x of t('montants_membre'))(hist[x.membre_id]=hist[x.membre_id]||[]).push({m:mi(x.mois),a:+x.montant});
 for(const k in hist)hist[k].sort((a,b)=>a.m-b.m);
-for(const x of t('membres')){const h=hist[x.id]||[];if(x.retire_le){r.anc.push({id:x.id,n:x.nom,c:+x.montant||0,h});continue}const m={id:x.id,n:x.nom,c:+x.montant||0,tr:x.palier_id||'',h,nr:x.nom_reel||null,ra:x.reglement_accepte_le||null,nc:x.nom_choisi_le||null};if(tel[x.id])m.t=tel[x.id];if(x.utilisateur_id)m.u=x.utilisateur_id;r.mem.push(m);if(x.sabbatique)r.sab[x.id]=true}
+for(const x of t('membres')){const h=hist[x.id]||[];if(x.retire_le){r.anc.push({id:x.id,n:x.nom,c:+x.montant||0,h});continue}const m={id:x.id,n:x.nom,c:+x.montant||0,mm:x.montant==null?null:+x.montant,tr:x.palier_id||'',h,nr:x.nom_reel||null,ra:x.reglement_accepte_le||null,nc:x.nom_choisi_le||null};if(tel[x.id])m.t=tel[x.id];if(x.utilisateur_id)m.u=x.utilisateur_id;r.mem.push(m);if(x.sabbatique)r.sab[x.id]=true}
 for(const a of t('appartenances')){if(a.role=='redacteur')r.w.push(a.utilisateur_id);if(a.role=='president'){const f=r.mem.find(m=>m.u==a.utilisateur_id);if(f)r.bu.pres=f.id}}
 const pr={egal:'p',prorata:'w',total:'c'},st={present:'p',retard:'r',absent:'a'};
 for(const x of t('aides_types'))r.ai[x.type]={on:!!x.actif,a:+x.montant};
@@ -70,13 +71,13 @@ const act={INSERT:'Ajout',UPDATE:'Modification',DELETE:'Suppression'};
 r.lg=(j.data||[]).slice().reverse().map(x=>({n:noms[x.auteur_id]||'—',t:Date.parse(x.quand),s:x.table_nom.replace(/_/g,' ')+(x.mois?' · '+String(x.mois).slice(0,7):''),d:act[x.action]||x.action}));
 if(r.lg.length){const l=r.lg[r.lg.length-1];r.lm={n:l.n,t:l.t}}
 VT=r.votes;delete r.votes;
-S.r=S.r.map(x=>x.id==id?r:sbSquelette(x));S.cur=id;LISTE=false;nw=false;MOI=null;tab='mois'
+S.r=S.r.map(x=>x.id==id?r:sbSquelette(x));S.cur=id;LISTE=false;nw=false;MOI=null;tab='mois';REGV=false
 }catch(e){ERR='Chargement impossible : '+((e&&e.message)||'erreur')}finally{CONX.attente=false;render()}}
 
 async function sbCreer(){const nom=v('rn');if(!nom)return;const d0=v('rs0'),d1=v('rs1');ERR='';if(!/^\d{4}-\d{2}$/.test(d0)||!/^\d{4}-\d{2}$/.test(d1)||d1<d0){ERR='La date de fin doit être après la date de début.';render();return}
 const {data,error}=await SB.from('reunions').insert({nom,createur_id:SESS.user.id,monnaie:v('rd')||'FCFA',debut:d0+'-01',fin:d1+'-01',cotisation:+v('rm')||0,cotisation_repas:+v('rq')||0}).select('id').single();
 if(error){ERR='Création refusée : '+error.message;render();return}
-try{await sbListe();nw=false;await sbOuvrir(data.id)}catch(e){ERR='Chargement impossible : '+((e&&e.message)||'erreur');render()}}
+try{await sbListe();nw=false;await sbOuvrir(data.id);if(!ERR)regOuvrir()}catch(e){ERR='Chargement impossible : '+((e&&e.message)||'erreur');render()}}
 
 function connexionUI(){document.getElementById('nav').innerHTML='';const e=CONX.etape=='email',a=CONX.attente?'disabled':'';document.getElementById('app').innerHTML=`<div class="hd">${logo(48)}<h1>Djangui CM</h1></div><div style="text-align:center">${logo(110)}</div><h2>Connexion</h2>${e?'<div class="c"><b>Vous êtes membre ?</b><div class="mu">N’entrez pas d’e-mail. Ouvrez le lien reçu par WhatsApp, puis saisissez votre code PIN. S’il ne marche plus, demandez-en un nouveau à la personne qui gère votre réunion.</div><button style="margin-top:8px" onclick="invOuvrirColler()">J’ai déjà un lien ou un PIN</button></div>':''}<div class="c">${CONX.msg?`<div class="no" style="margin-bottom:6px">${esc(CONX.msg)}</div>`:''}${e?`<b>Créer ou gérer une réunion</b><div class="mu">Saisissez votre e-mail, vous recevrez un code, puis vous pourrez créer votre réunion.</div><input id="sbe" type="email" inputmode="email" autocomplete="email" placeholder="Adresse e-mail" value="${esc(CONX.email)}"><button ${a} onclick="sbEnvoyer()">Recevoir le code</button>`:`<b>Créer ou gérer une réunion</b><div class="mu">Saisissez le code reçu à l’adresse ${esc(CONX.email)}.</div><div class="mu">Pensez à regarder dans les indésirables (spam).</div><input id="sbc" inputmode="numeric" autocomplete="one-time-code" placeholder="Code reçu par e-mail"><button ${a} onclick="sbValider()">Valider</button> <button class="g" ${a} onclick="CONX.etape='email';CONX.msg='';render()">Changer d’adresse</button>`}</div>`;trAll()}
 async function sbEnvoyer(){const email=v('sbe').toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){CONX.msg='Adresse e-mail invalide.';render();return}CONX.email=email;CONX.msg='';CONX.attente=true;render();const {error}=await SB.auth.signInWithOtp({email});CONX.attente=false;if(error){CONX.msg=error.code=='over_email_send_rate_limit'?'Trop d’e-mails envoyés. Réessayez plus tard.':error.code=='email_address_not_authorized'?'Le serveur ne peut pas encore envoyer d’e-mail à cette adresse.':'Envoi impossible : '+error.message}else CONX.etape='code';render()}
