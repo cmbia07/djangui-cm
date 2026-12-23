@@ -12,6 +12,11 @@ const e3Nom=(r,id)=>{const m=e3Fiche(r,id);if(!m)return 'Membre';return m.n+(r.m
 const e3NomComplet=m=>m.n+(m.nr&&m.nr!==m.n?` (${m.nr})`:'');
 // Qui tient quel poste dans le tour en cours.
 const e3Postes=r=>{const t=entTour(r),o={};if(!t)return o;for(const p of ((r.lotA||{}).postes||[]))if(p.tour_id==t.id)o[p.poste]=p.membre_id;return o};
+// Le créateur, ou le président du tour en cours : ajouter un membre, changer la durée du tour.
+const e3Ajoute=r=>{const t=entTour(r),moi=entMoi(r);return !!(SB&&r&&!r.off&&t&&(r.role=='createur'||(moi&&e3Postes(r).president==moi.id)))};
+// Dernier mois du tour : la fin de la réunion, ou plus tard si un membre y est placé.
+const e3FinIdx=r=>Math.max(periodN(r)-1,...e3Ordre(r).map(x=>e3Idx(r,x.mois)));
+const curMoReel=r=>{const n=new Date();return n.getFullYear()*12+n.getMonth()-idx(r.d0)};
 const e3Ordre=r=>{const t=entTour(r);return t?((r.lotA||{}).ordre||[]).filter(x=>x.tour_id==t.id):[]};
 const e3Benef=(r,m)=>e3Ordre(r).filter(x=>e3Idx(r,x.mois)==m).map(x=>x.membre_id);
 
@@ -33,15 +38,22 @@ function ordreUI(r){const t=entTour(r);if(!t)return '<div class="c"><span class=
 const o=e3Ordre(r),moi=entMoi(r),d=Math.max(0,e3Idx(r,t.debut)),edit=txPrepare(r)&&!r.off;
 const fin=Math.max(periodN(r)-1,...o.map(x=>e3Idx(r,x.mois))),mois=Array.from({length:Math.max(0,fin-d+1)},(_,k)=>d+k);
 const mien=moi&&o.find(x=>x.membre_id==moi.id),places=new Set(o.map(x=>x.membre_id)),reste=r.mem.filter(m=>!sab(r,m.id)&&!places.has(m.id));
-let h=`<h2>Ordre de passage — tour ${t.numero}</h2>`;
+let h=`<h2>Ordre de passage — tour ${t.numero}</h2>`;h+=dureeUI(r);
 if(moi)h+=`<div class="c" style="border-left-color:var(--ac)">${mien?`⭐ Votre mois : <b>${mlab(e3Idx(r,mien.mois),'fr')}</b>`:'<span class="mu">Vous n’avez pas encore de mois.</span>'}</div>`;
 h+=`<div class="c">${mois.map(j=>{const b=e3Benef(r,j);return `<div class="r"><span>${mlab(j,'fr')}</span><b>${b.length?b.map(id=>(moi&&id==moi.id?'⭐ ':'')+esc(e3Nom(r,id))).join(' + '):'<span class="mu">—</span>'}</b></div>`}).join('')}</div>`;
+if(t.etat=='en_cours'&&e3Ajoute(r)&&reste.length)h+=`<h2>${dT('Membres sans mois','Members without a month')}</h2><div class="c"><div class="mu">${dT('Donnez-leur un mois à venir, avec la raison. Ils devront régulariser les mois déjà passés.','Give them an upcoming month, with the reason. They will have to catch up on past months.')}</div>${reste.map(m=>`<div style="padding:8px 0;border-bottom:1px solid var(--bd)"><b>${esc(m.n)}</b><select class="ac" id="pn-${m.id}"><option value="">${dT('Mois de réception…','Receiving month…')}</option>${accMoisLibres(r).map(j=>`<option value="${j}">${mlab(j,LG)}${j>e3FinIdx(r)?dT(' (mois ajouté à la fin)',' (month added at the end)'):''}</option>`).join('')}</select><input class="ac" id="pr-${m.id}" placeholder="${dT('Raison (obligatoire)','Reason (required)')}"><button class="ac" onclick="e3PlacerNouveau('${m.id}')">${dT('Placer','Place')}</button></div>`).join('')}</div>`;
 if(reste.length&&!edit)h+=`<div class="mu">Pas encore placé${reste.length>1?'s':''} : ${reste.map(m=>esc(m.n)).join(', ')}</div>`;
 if(edit){h+=`<h2>Préparer l’ordre</h2><div class="c"><div class="mu">Choisissez un mois pour chaque membre. Plusieurs membres peuvent recevoir le même mois.</div>${r.mem.filter(m=>!sab(r,m.id)).map(m=>{const x=o.find(y=>y.membre_id==m.id),cur=x?e3Idx(r,x.mois):-1;
 return `<div class="r"><span>${esc(m.n)}</span><select class="ac" id="ord-${m.id}" style="width:auto" onchange="e3Placer('${m.id}',this.value)"><option value="">—</option>${mois.map(j=>`<option value="${j}"${j==cur?' selected':''}>${mlab(j,'fr')}</option>`).join('')}</select></div>`}).join('')||'<span class="mu">Ajoutez d’abord des membres.</span>'}
 <button class="ac${ORDC?'':' g'}" style="margin-top:8px" onclick="e3Tirer()">${ORDC?'Confirmer : remplacer l’ordre par un tirage au sort':'🎲 Tirer au sort'}</button>${ORDC?'<div class="mu">Le tirage remplace tout l’ordre actuel : un membre par mois, à partir du début du tour.</div>':''}</div>`}
 else h+=`<div class="mu">${t.etat=='preparation'?'L’ordre est préparé par le créateur ou le bureau.':'Le tour a commencé : l’ordre est figé 🔒'}</div>`;
 return h}
+// La durée du tour : affichée à tous ; le créateur et le président la changent.
+function dureeUI(r){const t=entTour(r),d=Math.max(0,e3Idx(r,t.debut)),f=e3FinIdx(r),n=f-d+1,p=e3Ajoute(r);
+return `<div class="c"><b>📆 ${dT('Durée du tour','Length of the round')}</b><div style="margin-top:4px">${dT(`De ${mlab(d,LG)} à ${mlab(f,LG)} : ${n} mois`,`From ${mlab(d,LG)} to ${mlab(f,LG)}: ${n} months`)}</div>${p?`<div class="seg" style="margin-top:8px;flex-wrap:wrap"><button class="ac" onclick="e3Fin(${f+1})">+ ${dT('1 mois','1 month')}</button><button class="ac g" onclick="e3Fin(${f-1})">− ${dT('1 mois','1 month')}</button></div><div class="mu" style="margin-top:8px">${dT('Ou choisissez le dernier mois :','Or choose the last month:')}</div><input class="ac" type="month" id="finm" value="${txMois(r,f).slice(0,7)}" onchange="e3Fin(null)"><div class="mu" style="margin-top:4px">${dT('Le tour ne peut pas finir avant le mois du dernier bénéficiaire.','The round cannot end before the last beneficiary’s month.')}</div>`:''}</div>`}
+function e3Fin(j){const r=R(),m=j==null?(v('finm')?v('finm')+'-01':''):txMois(r,j);if(!m)return;return e3Rpc('changer_fin',{r:r.id,fin:m})}
+function e3PlacerNouveau(id){const r=R(),j=v('pn-'+id),raison=v('pr-'+id);if(j===''){ERR=dT('Choisissez le mois.','Choose the month.');render();return}if(raison.length<3){ERR=dT('Écrivez la raison.','Write the reason.');render();return}
+return e3Rpc('placer_nouveau',{r:r.id,fiche:id,m:txMois(r,+j),raison})}
 function e3Placer(fiche,j){const r=R();return e3Rpc('placer_ordre',{r:r.id,fiche,m:j===''?null:txMois(r,+j)})}
 function e3Tirer(){if(!ORDC){ORDC=true;render();return}ORDC=false;return e3Rpc('tirer_ordre',{r:R().id})}
 
