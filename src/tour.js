@@ -94,6 +94,27 @@ function cotVerser(id){const r=R(),montant=+v('cotm-'+id);if(!(montant>0)){ERR='
 return e3Rpc('enregistrer_versement',{r:r.id,fiche:id,m:txMois(r,mo),montant})}
 function cotAnnulerOk(vid){const raison=v('cotr-'+vid);if(raison.length<3){ERR='Écrivez la raison de l’annulation.';render();return}VANN=null;return e3Rpc('annuler_versement',{r:R().id,versement:vid,raison})}
 
+// ---------------------------------------------------------------- Montants qui changent pendant le tour (onglet Mois)
+// Seulement si la réunion l'a choisi dans ses règles. Tout le monde voit les changements ; le bureau et le créateur les font.
+const mtPeut=r=>{const t=entTour(r);return !!(r.mv&&r.mode!='libre'&&t&&t.etat=='en_cours'&&!r.off&&(txBureau(r)||r.role=='createur'))};
+function montantsUI(r){const t=entTour(r);if(!r.mv||r.mode=='libre'||!t||t.etat=='preparation')return '';
+const ch=[];for(const m of r.mem)for(const e of m.h||[])ch.push({m,e});ch.sort((a,b)=>a.e.m-b.e.m||a.m.n.localeCompare(b.m.n));
+let h=`<h2>💶 ${dT('Changements de montant','Changes of amount')}</h2><div class="c">`;
+h+=ch.length?ch.map(({m,e})=>`<div class="r"><span>${esc(m.n)}</span><b>${f(e.a)} ${dT('à partir de','from')} ${mlab(e.m,LG)}</b></div>`).join(''):`<div class="mu">${dT('Aucun changement pour l’instant : chacun cotise son montant habituel.','No change so far: everyone pays their usual amount.')}</div>`;
+if(mtPeut(r)){const d=Math.max(curMoReel(r),e3Idx(r,t.debut)),fin=e3FinIdx(r),mois=[];for(let j=d;j<=fin;j++)mois.push(j);
+h+=`<div class="mu" style="margin-top:10px">${dT('Changer le montant d’un membre à partir d’un mois à venir. Les mois d’avant gardent l’ancien montant.','Change a member’s amount from an upcoming month. Earlier months keep the old amount.')}</div>
+<select class="ac" id="mtf"><option value="">${dT('Membre…','Member…')}</option>${r.mem.filter(m=>!sab(r,m.id)).map(m=>`<option value="${m.id}">${esc(m.n)} (${f(mamt(r,m,d))})</option>`).join('')}</select>
+<select class="ac" id="mtm">${mois.map(j=>`<option value="${j}">${dT('À partir de','From')} ${mlab(j,LG)}</option>`).join('')}</select>
+<input class="ac" id="mta" type="number" inputmode="decimal" min="0" step="any" placeholder="${dT('Nouveau montant par mois','New monthly amount')}">
+<input class="ac" id="mtr" placeholder="${dT('Raison (obligatoire)','Reason (required)')}">
+<button class="ac" onclick="mtChanger()">${dT('Changer le montant','Change the amount')}</button>`}
+return h+'</div>'}
+function mtChanger(){const r=R(),fiche=v('mtf'),j=v('mtm'),montant=+String(v('mta')).replace(',','.'),raison=v('mtr');
+if(!fiche){ERR=dT('Choisissez le membre.','Choose the member.');render();return}
+if(!(montant>0)){ERR=dT('Écrivez le nouveau montant.','Write the new amount.');render();return}
+if(raison.length<3){ERR=dT('Écrivez la raison.','Write the reason.');render();return}
+return e3Rpc('changer_montant',{r:r.id,fiche,m:txMois(r,+j),montant,raison})}
+
 // ---------------------------------------------------------------- Retrait d'un membre (onglet Membres)
 const e3Votants=(r,cible)=>[...new Set(Object.values(e3Postes(r)).filter(id=>id&&id!=cible&&r.mem.some(m=>m.id==id)))];
 const e3Expiree=d=>Date.parse(d.limite_le)<=Date.now();

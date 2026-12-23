@@ -21,7 +21,7 @@ const r={id:re.id,n:re.nom,dv:re.monnaie,mt:+re.cotisation||0,rp:+re.cotisation_
 fr:{abs:+re.amende_absence||0,lb:+re.amende_retard_fixe||0,lh:+re.amende_retard_heure||0,co:!!re.amendes_consecutives,cn:+re.consecutives_seuil||2,ca:+re.amende_consecutive||0,cot:+re.amende_cotisation||0},
 ln:{on:!!re.prets_actifs,mois:+re.pret_duree_mois||3,taux:+re.pret_taux||0},bk:{on:!!re.banque_active,t:+re.banque_taux||0},vl:{on:!!re.avis_actif,anon:!!re.avis_anonyme},
 tiers:[],mem:[],anc:[],sab:{},cot:{},cota:{},cotr:{},cotra:{},be:{},bm:{},sd:{},sh:{},at:{},lt:{},wv:{},fi:[],en:[],am:[],lo:[],bd:[],no:{},cr:{},ai:{},w:[],bu:{},lg:[],vat:{},pa:!!re.pin_actif,
-mode:re.mode_cotisation||'',cmin:+re.cotisation_minimum||0,ins:+re.inscription||0,fo:+re.fonds_montant||0,rang:+re.seance_rang||3,jr:Array.isArray(re.jours_seance)?re.jours_seance:[],rle:re.regles_le||null};
+mode:re.mode_cotisation||'',cmin:+re.cotisation_minimum||0,ins:+re.inscription||0,fo:+re.fonds_montant||0,rang:+re.seance_rang||3,jr:Array.isArray(re.jours_seance)?re.jours_seance:[],rle:re.regles_le||null,mv:!!re.montants_variables};
 if(re.telephones_bureau_seulement===false)r.hp=false;
 r.tiers=t('paliers').map(x=>({id:x.id,n:x.nom,a:+x.montant}));
 const tel={},hist={};for(const x of t('membres_contacts'))tel[x.membre_id]=x.telephone;

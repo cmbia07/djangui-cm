@@ -20,6 +20,7 @@ if(r.mode=='libre')aj('Cotisation','Contribution',dT('montant libre','free amoun
 else if(r.mode=='par_membre'){const g={};for(const m of r.mem)if(!sab(r,m.id)){const a=mamt(r,m);(g[a]=g[a]||[]).push(m.n)}
 const k=Object.keys(g).sort((a,b)=>b-a);aj('Cotisation par mois','Monthly contribution',k.map(a=>+a>0?`${f(+a)} : ${g[a].join(', ')}`:`${dT('montant à fixer','amount to be set')} : ${g[a].join(', ')}`).join('\n')||(r.mt>0?f(r.mt):dT('à fixer','to be set')))}
 else aj('Cotisation par mois','Monthly contribution',r.mt>0?f(r.mt)+dT(' par membre',' per member'):dT('à fixer','to be set'));
+if(r.mv&&r.mode!='libre')aj('Changement de montant','Change of amount',dT('possible pendant le tour, à partir d’un mois à venir, décidé par le bureau avec une raison','possible during the round, from an upcoming month, decided by the committee with a reason'));
 if(r.rp>0)aj('Repas','Meal',f(r.rp)+dT(' par membre et par mois',' per member per month'));
 const s=r.mem.filter(m=>sab(r,m.id));if(s.length)aj('Année sabbatique','Sabbatical year',s.map(m=>m.n).join(', '));
 if((r.jr||[]).length)aj('Séances','Sessions',dT(`${regRang(r.rang)} semaine du mois : `,`${regRang(r.rang)} week of the month: `)+r.jr.map(x=>`${dT(jourNom(x.j).toLowerCase(),jourNom(x.j))} ${dT('à','at')} ${regHeure(x.h)}`).join(dT(' ou ',' or ')));
@@ -72,7 +73,7 @@ ${regNouveau(r)?`<div class="c" style="border-left-color:var(--pr)"><b>🔔 ${dT
 
 // ---------------------------------------------------------------- Le formulaire du créateur
 function regBrouillon(r){const fr=r.fr,n=x=>+x>0?String(x):'',d={id:r.id,dv:r.dv,mode:r.mode||'fixe',mt:n(r.mt),min:n(r.cmin),rp:n(r.rp),ins:n(r.ins),fo:n(r.fo),
-abs:n(fr.abs),lb:n(fr.lb),lh:n(fr.lh),cot:n(fr.cot),co:fr.co,cn:String(fr.cn),ca:n(fr.ca),rang:String(r.rang||3),jr:{},ai:{},lnon:r.ln.on,lnmois:String(r.ln.mois),lntaux:n(r.ln.taux),bkon:r.bk.on,bkt:n(r.bk.t),vlon:r.vl.on,vlanon:r.vl.anon,mem:{}};
+abs:n(fr.abs),lb:n(fr.lb),lh:n(fr.lh),cot:n(fr.cot),co:fr.co,cn:String(fr.cn),ca:n(fr.ca),rang:String(r.rang||3),jr:{},ai:{},lnon:r.ln.on,lnmois:String(r.ln.mois),lntaux:n(r.ln.taux),bkon:r.bk.on,bkt:n(r.bk.t),vlon:r.vl.on,vlanon:r.vl.anon,mv:!!r.mv,mem:{}};
 for(const x of r.jr||[])d.jr[x.j]=x.h;
 for(const k in AIDE_L)d.ai[k]={on:!!(r.ai[k]&&r.ai[k].on),a:n((r.ai[k]||{}).a)};
 for(const m of r.mem)d.mem[m.id]={c:m.mm==null?'':String(m.mm),s:sab(r,m.id)};return d}
@@ -98,7 +99,7 @@ return `<h2>📜 ${dT('Règles de la réunion','Group rules')}</h2><div class="c
 
 <h2>${dT('Cotisation','Contribution')}</h2><div class="c">${regT('Monnaie','Currency')}<select class="ac" onchange="regOption('dv',this.value)">${Object.entries(CN).map(([k,x])=>`<option value="${k}"${k==d.dv?' selected':''}>${x}</option>`).join('')}</select>
 ${regT('Façon de cotiser','Way of contributing')}<select class="ac" id="reg-mode" onchange="regOption('mode',this.value)">${modes.map(([k,x])=>`<option value="${k}"${k==d.mode?' selected':''}>${x}</option>`).join('')}</select>
-${d.mode=='libre'?regT(`Minimum par mois, en ${mon} (facultatif)`,`Monthly minimum, in ${mon} (optional)`)+regNb('min',d.min):(d.mode=='fixe'?regT(`Montant par mois, en ${mon}`,`Monthly amount, in ${mon}`):regT(`Montant habituel par mois, en ${mon}`,`Usual monthly amount, in ${mon}`))+regNb('mt',d.mt)}
+${d.mode=='libre'?regT(`Minimum par mois, en ${mon} (facultatif)`,`Monthly minimum, in ${mon} (optional)`)+regNb('min',d.min):(d.mode=='fixe'?regT(`Montant par mois, en ${mon}`,`Monthly amount, in ${mon}`):regT(`Montant habituel par mois, en ${mon}`,`Usual monthly amount, in ${mon}`))+regNb('mt',d.mt)+regCase(dT('Les montants peuvent changer pendant le tour (le bureau les change à partir d’un mois à venir, avec une raison)','Amounts may change during the round (the committee changes them from an upcoming month, with a reason)'),d.mv,"regMettre('mv',this.checked)")}
 ${regT(`Repas par membre et par mois, en ${mon}`,`Meal per member per month, in ${mon}`)}${regNb('rp',d.rp)}</div>
 
 <h2>${dT('Membres','Members')}</h2><div class="c">${d.mode=='par_membre'?`<div class="mu">${dT('Écrivez un montant seulement pour ceux qui ne paient pas le montant habituel.','Write an amount only for those who do not pay the usual amount.')}</div>`:''}<div class="mu">${dT('Année sabbatique : le membre ne cotise pas et ne reçoit pas ce tour, mais il paie le repas.','Sabbatical year: the member does not contribute or receive this round, but still pays the meal.')}</div>
@@ -119,7 +120,7 @@ function regPaquet(){const d=REG;let faux='';const nb=(x,nom)=>{const t=String(x
 const am=dT('une amende','a fine'),o={monnaie:d.dv,mode:d.mode,cotisation:nb(d.mt,dT('la cotisation','the contribution')),minimum:nb(d.min,dT('le minimum','the minimum')),repas:nb(d.rp,dT('le repas','the meal')),inscription:nb(d.ins,dT('l’inscription','the joining fee')),fonds:nb(d.fo,dT('le fonds de caisse','the reserve fund')),
 amende_absence:nb(d.abs,am),amende_retard_fixe:nb(d.lb,am),amende_retard_heure:nb(d.lh,am),amende_cotisation:nb(d.cot,am),consecutives:!!d.co,consecutives_seuil:d.co?ent(d.cn,dT('le nombre d’absences de suite','the number of absences in a row'),2,60):2,amende_consecutive:d.co?nb(d.ca,am):0,
 rang:+d.rang,jours:JOURS.filter(x=>d.jr[x[2]]!=null).map(x=>({j:x[2],h:d.jr[x[2]]})),
-prets:!!d.lnon,pret_duree:d.lnon?ent(d.lnmois,dT('la durée des prêts','the loan period'),1,60):3,pret_taux:d.lnon?nb(d.lntaux,dT('l’intérêt des prêts','the loan interest')):0,banque:!!d.bkon,banque_taux:d.bkon?nb(d.bkt,dT('l’intérêt de la banque','the bank interest')):0,avis:!!d.vlon,avis_anonyme:!!(d.vlon&&d.vlanon),aides:{},membres:{}};
+prets:!!d.lnon,pret_duree:d.lnon?ent(d.lnmois,dT('la durée des prêts','the loan period'),1,60):3,pret_taux:d.lnon?nb(d.lntaux,dT('l’intérêt des prêts','the loan interest')):0,banque:!!d.bkon,banque_taux:d.bkon?nb(d.bkt,dT('l’intérêt de la banque','the bank interest')):0,avis:!!d.vlon,avis_anonyme:!!(d.vlon&&d.vlanon),variables:!!(d.mv&&d.mode!='libre'),aides:{},membres:{}};
 if(o.jours.some(x=>!/^\d{2}:\d{2}$/.test(x.h)))faux=faux||dT('l’heure d’une séance','a session time');
 for(const k in d.ai)o.aides[k]={on:d.ai[k].on,a:nb(d.ai[k].a,dT('le montant d’une aide','an aid amount'))};
 for(const id in d.mem){const c=String(d.mem[id].c).trim();o.membres[id]={montant:c===''?null:nb(c,dT('le montant d’un membre','a member’s amount')),sabbatique:!!d.mem[id].s}}
