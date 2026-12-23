@@ -1,7 +1,7 @@
 // Règles de la réunion : les conditions fixées par le créateur avant de démarrer le tour, visibles par tous
 // les membres ; dates de séance ; repas du mois. Le serveur vérifie tous les droits et enregistre tout d'un coup.
 // REG : le brouillon du formulaire. Il reste en mémoire tant qu'il n'est pas enregistré ou abandonné.
-let REG=null,REGV=false,REGOK=false;
+let REG=null,REGV=false,REGOK=false,REGO=true,REGN=false,REGE={};
 
 const JOURS=[['Samedi','Saturday',6],['Dimanche','Sunday',0],['Lundi','Monday',1],['Mardi','Tuesday',2],['Mercredi','Wednesday',3],['Jeudi','Thursday',4],['Vendredi','Friday',5]];
 const AIDE_L={mariage:['Mariage','Wedding'],naissance:['Naissance','Birth'],dparent:['Décès d’un parent','Death of a parent'],denfant:['Décès d’un enfant','Death of a child'],anniv:['Anniversaire','Birthday']};
@@ -39,10 +39,36 @@ return l}
 const regListeUI=r=>regLignes(r).map(([a,b])=>`<div style="padding:8px 0;border-bottom:1px solid var(--bd)"><div class="mu">${esc(a)}</div><div style="white-space:pre-line">${esc(b)}</div></div>`).join('');
 const regTexte=r=>regLignes(r).map(([a,b])=>`• ${a} : ${b.replace(/\n/g,' ; ')}`).join('\n');
 
-// En haut des onglets Mois et Membres : les règles, repliées, pour tout le monde.
+// ---------------------------------------------------------------- Envoyer les règles aux membres
+// Le créateur et le bureau. Un message prêt pour le groupe WhatsApp, et un message personnel pour chacun.
+const regNotifie=r=>!!(SB&&r&&!r.off&&(r.role=='createur'||txBureau(r)));
+function regMessage(r,m){const t=(r.reglement||'').trim(),max=1500,o=m&&e3Ordre(r).find(x=>x.membre_id==m.id),a=m?mamt(r,m):0;
+return `${dT('Bonjour','Hello')}${m?' '+m.n:dT(' à tous',' everyone')} 👋\n\n📜 ${dT(`Voici les règles de la réunion « ${r.n} »`,`Here are the rules of the group “${r.n}”`)} :\n\n${regTexte(r)}`
++(t?`\n\n${dT('Règlement','Rules text')} :\n${t.length>max?t.slice(0,max)+dT('…\n(La suite est dans l’application.)','…\n(The rest is in the app.)'):t}`:'')
++(m&&a>0?`\n\n${dT('Votre cotisation','Your contribution')} : ${f(a)}`:'')+(o?`\n${dT('Votre mois','Your month')} : ${mlab(e3Idx(r,o.mois),LG)}`:'')
++`\n\n${dT('Vous retrouvez ces règles dans l’application Djangui CM, avec votre lien personnel.','You can find these rules in the Djangui CM app, with your personal link.')}`}
+function regEnvoiUI(r){if(!regNotifie(r))return '';
+if(!REGN)return `<button class="ac" style="margin:8px 0" onclick="REGN=true;render()">📣 ${dT('Envoyer les règles aux membres','Send the rules to members')}</button> `;
+const moi=entMoi(r),l=r.mem.filter(m=>!moi||m.id!=moi.id);
+return `<div style="margin:10px 0;padding-top:8px;border-top:2px solid var(--ac)"><b>📣 ${dT('Envoyer les règles aux membres','Send the rules to members')}</b><div class="mu" style="margin:4px 0 8px">${dT('Le message est déjà écrit. Rien ne part tout seul : vous l’envoyez vous-même dans WhatsApp.','The message is already written. Nothing is sent automatically: you send it yourself in WhatsApp.')}</div>
+<a class="wa" href="https://wa.me/?text=${encodeURIComponent(regMessage(r,null))}" target="_blank" rel="noopener">${dT('Choisir le groupe WhatsApp','Choose the WhatsApp group')}</a><button class="ac g" onclick="regCopier()">${REGE.copie?dT('Copié ✓','Copied ✓'):dT('Copier','Copy')}</button>
+<div class="mu" style="margin-top:12px">${dT('Ou un message personnel, avec la cotisation et le mois de chacun :','Or a personal message, with each person’s contribution and month:')}</div>
+${l.map(m=>`<div class="r"><span>${esc(m.n)}${REGE[r.id+m.id]?` <span class="ok">✓ ${dT('ouvert','opened')}</span>`:''}</span>${m.t?`<a class="wa" style="margin:0" href="${esc(waTo(r,m,regMessage(r,m)))}" target="_blank" rel="noopener" onclick="regOuvert('${m.id}')">WhatsApp</a>`:`<span class="mu">${dT('Pas de numéro','No number')}</span>`}</div>`).join('')}<button class="ac g" style="margin-top:8px" onclick="REGN=false;render()">${dT('Fermer','Close')}</button></div>`}
+async function regCopier(){try{await navigator.clipboard.writeText(regMessage(R(),null));REGE.copie=true}catch(e){ERR=dT('Copie impossible sur cet appareil.','Copying is not possible on this device.')}render();setTimeout(()=>{REGE.copie=false},4000)}
+// Le lien s'ouvre d'abord ; l'écran est redessiné juste après.
+function regOuvert(id){REGE[R().id+id]=true;setTimeout(render,300)}
+
+// Dans l'application : un membre est prévenu quand les règles ou le règlement ont changé depuis sa dernière lecture.
+// La lecture est notée sur son appareil.
+const regVersion=r=>{let n=0;for(const c of (r.reglement||''))n=(n*31+c.codePointAt(0))|0;return (r.rle||'')+'|'+n};
+const regCle=r=>'djcmregles-'+r.id;
+function regNouveau(r){if(!r.rle||r.role=='createur')return false;try{return localStorage.getItem(regCle(r))!==regVersion(r)}catch(e){return false}}
+function regLu(){const r=R();try{localStorage.setItem(regCle(r),regVersion(r))}catch(e){}render()}
+
+// En haut des onglets Mois et Membres : les règles, ouvertes au départ, pour tout le monde.
 function regCarteUI(r){const p=regPeut(r),t=entTour(r);
 return `${REGOK?`<div class="c" style="border-left-color:var(--pr)"><b>✅ ${dT('Règles enregistrées.','Rules saved.')}</b></div>`:''}${p&&!r.rle?`<div class="c" style="border-left-color:var(--pr)"><b>📜 ${dT('Fixez les règles de votre réunion','Set your group’s rules')}</b><div class="mu" style="margin:4px 0 8px">${dT('Cotisations, repas, amendes, aides, jours de séance : à faire avant de démarrer le tour.','Contributions, meal, fines, aid, session days: to be done before starting the round.')}</div><button class="ac" onclick="regOuvrir()">${dT('Fixer les règles','Set the rules')}</button></div>`:''}
-<div class="c" style="padding:4px 12px"><details style="margin:0"><summary>📜 ${dT('Règles de la réunion','Group rules')}</summary>${regListeUI(r)}${p?`<button class="ac g" style="margin:8px 0" onclick="regOuvrir()">${dT('Modifier les règles','Change the rules')}</button>`:`<div class="mu" style="margin:8px 0">${t&&t.etat!='preparation'?dT('Le tour a commencé : ces règles sont verrouillées 🔒','The round has started: these rules are locked 🔒'):dT('Le créateur peut encore les changer avant le démarrage du tour.','The creator can still change them before the round starts.')}</div>`}</details></div>`}
+${regNouveau(r)?`<div class="c" style="border-left-color:var(--pr)"><b>🔔 ${dT('Les règles de la réunion ont été fixées ou modifiées.','The group rules have been set or changed.')}</b><div class="mu" style="margin:4px 0 8px">${dT('Lisez-les ci-dessous, puis confirmez.','Read them below, then confirm.')}</div><button class="ac" onclick="regLu()">${dT('J’ai lu les règles','I have read the rules')}</button></div>`:''}<div class="c" style="padding:4px 12px"><details style="margin:0"${REGO?' open':''}><summary onclick="REGO=!REGO">📜 ${dT('Règles de la réunion','Group rules')}</summary>${regListeUI(r)}${regEnvoiUI(r)}${p?`<button class="ac g" style="margin:8px 0" onclick="regOuvrir()">${dT('Modifier les règles','Change the rules')}</button>`:`<div class="mu" style="margin:8px 0">${t&&t.etat!='preparation'?dT('Le tour a commencé : ces règles sont verrouillées 🔒','The round has started: these rules are locked 🔒'):dT('Le créateur peut encore les changer avant le démarrage du tour.','The creator can still change them before the round starts.')}</div>`}</details></div>`}
 
 // ---------------------------------------------------------------- Le formulaire du créateur
 function regBrouillon(r){const fr=r.fr,n=x=>+x>0?String(x):'',d={id:r.id,dv:r.dv,mode:r.mode||'fixe',mt:n(r.mt),min:n(r.cmin),rp:n(r.rp),ins:n(r.ins),fo:n(r.fo),

@@ -86,11 +86,9 @@ function cotAnnulerOk(vid){const raison=v('cotr-'+vid);if(raison.length<3){ERR='
 const e3Votants=(r,cible)=>[...new Set(Object.values(e3Postes(r)).filter(id=>id&&id!=cible&&r.mem.some(m=>m.id==id)))];
 const e3Expiree=d=>Date.parse(d.limite_le)<=Date.now();
 function e3Reste(d){const s=Math.max(0,Date.parse(d.limite_le)-Date.now())/3600000;return s>=48?`reste ${Math.floor(s/24)} jours`:`reste ${Math.ceil(s)} h`}
-// Une fiche jamais utilisée : aucun compte, aucun lien envoyé, aucun versement, hors bureau et hors ordre.
-function e3Inutilisee(r,m){const a=(r.acces||{})[m.id];const L=r.lotA||{};return !m.u&&(!a||a.invitation=='aucune')
-&&!(L.versements||[]).some(x=>x.membre_id==m.id)&&!(L.postes||[]).some(x=>x.membre_id==m.id)&&!(L.ordre||[]).some(x=>x.membre_id==m.id)
-&&!(L.retraits||[]).some(x=>x.membre_id==m.id||x.demande_par==m.id)}
-function retraitUI(r){const t=entTour(r);if(!t)return '';const bur=txBureau(r),crea=r.role=='createur';if(!bur&&!crea)return '';
+// Pendant la préparation, le créateur supprime directement dans la liste des membres (supprimerUI) :
+// cette partie n'apparaît alors que s'il reste une demande du bureau en cours.
+function retraitUI(r){const t=entTour(r);if(!t||(e3PeutSupprimer(r)&&!((r.lotA||{}).retraits||[]).some(d=>d.etat=='en_attente')))return '';const bur=txBureau(r),crea=r.role=='createur';if(!bur&&!crea)return '';
 const L=r.lotA||{},dem=L.retraits||[],rep=L.reponses||[],moi=entMoi(r),p=e3Postes(r);
 const complet=POSTES.every(([k])=>p[k]&&r.mem.some(m=>m.id==p[k]));
 const ouvertes=dem.filter(d=>d.etat=='en_attente'),fermees=dem.filter(d=>d.etat!='en_attente').slice(-3).reverse();
@@ -103,10 +101,19 @@ for(const d of fermees)h+=`<div class="mu" style="margin-top:6px">${d.etat=='acc
 if(bur&&!r.off){if(!complet)h+='<div class="mu" style="margin-top:8px">Les 4 postes du bureau doivent être attribués pour demander un retrait.</div>';
 else{const cibles=r.mem.filter(m=>(!moi||m.id!=moi.id)&&!ouvertes.some(d=>d.membre_id==m.id));
 if(cibles.length)h+=`<div style="margin-top:8px"><select class="ac" id="ret-fiche" onchange="RETV.fiche=this.value"><option value="">Choisir le membre</option>${cibles.map(m=>`<option value="${m.id}"${RETV.fiche==m.id?' selected':''}>${esc(m.n)}</option>`).join('')}</select><input class="ac" id="ret-raison" placeholder="Raison (obligatoire)" maxlength="500" value="${esc(RETV.raison)}" oninput="RETV.raison=this.value"><button class="ac${RETC=='dem'?' x':''}" onclick="e3Demander()">${RETC=='dem'?'Confirmer la demande de retrait':'Demander le retrait'}</button></div>`}}
-if(crea&&t.etat=='preparation'&&!r.off){const libres=r.mem.filter(m=>e3Inutilisee(r,m));
-if(libres.length)h+=`<div class="mu" style="margin-top:10px">Fiches jamais utilisées : le créateur peut les supprimer pendant la préparation, sans accord (par exemple après une faute de frappe).</div>${libres.map(m=>`<div class="r"><span>${esc(e3NomComplet(m))}</span><button class="ac x" onclick="e3Supprimer('${m.id}')">${RETC=='del-'+m.id?'Confirmer la suppression':'Supprimer la fiche'}</button></div>`).join('')}`}
 return h+'</div>'}
 function e3Demander(){const fiche=RETV.fiche,raison=(RETV.raison||'').trim();if(!fiche){ERR='Choisissez le membre.';render();return}if(raison.length<3){ERR='Écrivez la raison du retrait.';render();return}
 if(RETC!='dem'){RETC='dem';ERR='';render();return}RETC=null;RETV={fiche:'',raison:''};return e3Rpc('demander_retrait',{r:R().id,fiche,raison})}
 function e3Repondre(d,accord){return e3Rpc('repondre_retrait',{r:R().id,demande:d,accord})}
-function e3Supprimer(id){if(RETC!='del-'+id){RETC='del-'+id;render();return}RETC=null;return e3Rpc('supprimer_fiche_inutilisee',{r:R().id,fiche:id})}
+
+// ---------------------------------------------------------------- Suppression par le créateur, avant le démarrage
+const e3PeutSupprimer=r=>{const t=entTour(r);return !!(SB&&r.role=='createur'&&!r.off&&t&&t.etat=='preparation')};
+let SUPOK='';
+// Dans la ligne de chaque membre, sauf sa propre fiche : un bouton, puis une confirmation qui dit ce qui va se passer.
+function supprimerUI(r,m){if(!e3PeutSupprimer(r)||(m.u&&m.u===ME))return '';
+if(RETC!='del-'+m.id)return `<button class="ac x" onclick="e3Supprimer('${m.id}')">🗑️ ${dT('Supprimer','Delete')}</button>`;
+const verse=((r.lotA||{}).versements||[]).some(x=>x.membre_id==m.id&&!x.annule_le);
+return `<div class="c" style="border-left-color:var(--rd);margin:6px 0"><b>${dT('Supprimer','Delete')} ${esc(m.n)} ?</b><div class="mu" style="margin:4px 0 8px">${dT('Cette personne quitte la réunion, l’ordre de passage et le bureau, et perd son accès.','This person leaves the group, the order of turns and the board, and loses access.')}${verse?' '+dT('Ses versements restent dans l’historique.','Their payments stay in the history.'):''}</div><button class="ac" style="background:var(--rd)" onclick="e3Supprimer('${m.id}')">${dT('Oui, supprimer','Yes, delete')}</button> <button class="ac g" onclick="RETC=null;render()">${dT('Annuler','Cancel')}</button></div>`}
+function e3Supprimer(id){SUPOK='';if(RETC!='del-'+id){RETC='del-'+id;ERR='';render();return}RETC=null;const r=R(),nom=(r.mem.find(x=>x.id==id)||{}).n||'';
+return accAction(async()=>{const {error}=await SB.rpc('supprimer_membre',{r:r.id,fiche:id});
+if(error)throw error.code=='PGRST202'?{message:dT('Le serveur n’a pas encore reçu cette mise à jour.','The server has not received this update yet.')}:error;SUPOK=nom;await e3Recharger()})}
