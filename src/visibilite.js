@@ -32,14 +32,23 @@ function visFormUI(d){return `<h2>🔒 ${dT('Qui voit quoi','Who sees what')}</h
 // ---------------------------------------------------------------- Postes et pôles
 // Chaque poste du bureau a sa couleur. Une action faite hors de son pôle est marquée « hors pôle ».
 const POSTE_L={president:['Président','President'],secretaire:['Secrétaire','Secretary'],censeur:['Censeur','Censor'],tresorier:['Trésorier','Treasurer']};
-const POSTE_C={president:'#7b3fa0',secretaire:'#1f6fb2',censeur:'#c0392b',tresorier:'#0f7a4a'};
+// Une couleur par poste (mêmes couleurs partout : caisse, historique, comptes rendus), définie dans styles.css
+// pour le fond clair et le fond sombre. La couleur n'est jamais seule : une lettre et le nom du poste l'accompagnent.
+const POSTE_C={president:'var(--po-president)',secretaire:'var(--po-secretaire)',censeur:'var(--po-censeur)',tresorier:'var(--po-tresorier)',createur:'var(--po-createur)'};
+const POSTE_LETTRE={president:'P',secretaire:'S',censeur:'C',tresorier:'T',createur:'★'};
+const posteCourt=p=>p=='createur'?dT('créateur','creator'):p&&POSTE_L[p]?dT(POSTE_L[p][0].toLowerCase(),POSTE_L[p][1].toLowerCase()):'';
+const pastilleUI=p=>p&&POSTE_LETTRE[p]?`<span class="po po-${p}" aria-hidden="true">${POSTE_LETTRE[p]}</span>`:'';
+// « Arnaud, trésorier », précédé de la pastille du poste.
+const auteurUI=(nom,p)=>{const t=posteCourt(p);return pastilleUI(p)+'<b>'+esc(nom||'—')+'</b>'+(t?', '+t:'')};
+// Poste actuel d'un compte (historique) : le premier poste du bureau, sinon créateur, sinon rien.
+function posteDuCompte(r,u){if(!r||!u)return null;const moi=r.mem.find(m=>m.u==u),o=e3Postes(r),p=moi&&['president','secretaire','censeur','tresorier'].find(k=>o[k]==moi.id);return p||(u==r.ou?'createur':null)}
 const posteNom=p=>p&&POSTE_L[p]?dT(...POSTE_L[p]):dT('Créateur','Creator');
 // Le poste de la personne connectée ; avec plusieurs postes, celui du pôle demandé d'abord.
 function mesPoste(r,pole='secretaire'){const moi=entMoi(r),o=e3Postes(r),l=Object.keys(o).filter(p=>moi&&o[p]==moi.id);return l.includes(pole)?pole:(['president','secretaire','censeur','tresorier'].find(p=>l.includes(p))||null)}
 function horsPoleUI(p,pole){return p===pole?'':` <span style="color:${p&&POSTE_C[p]||'var(--mu)'};font-weight:600">· ${dT('hors pôle','outside their role')}</span>`}
 // Sous chaque compte rendu : qui l'a écrit, son poste, quand. Le pôle des comptes rendus est le secrétariat.
-function crAuteurUI(meta){if(!meta||!meta.a)return '';const p=meta.p||null,c=p&&POSTE_C[p]||'var(--mu)',hors=SB&&p!=='secretaire';
-return `<div class="mu" style="margin-top:6px${hors?`;border-left:4px solid ${c};padding-left:8px`:''}">✏️ <b style="color:${c}">${esc(meta.a)}</b>${SB?` (${esc(posteNom(p))})`:''}, ${fT(meta.ts)}${SB?horsPoleUI(p,'secretaire'):''}</div>`}
+function crAuteurUI(meta){if(!meta||!meta.a)return '';const p=meta.p||null,c=POSTE_C[p||'createur'],hors=SB&&p!=='secretaire';
+return `<div class="mu" style="margin-top:6px${hors?`;border-left:4px solid ${c};padding-left:8px`:''}">✏️ ${SB?pastilleUI(p||'createur'):''}<b>${esc(meta.a)}</b>${SB?` (${esc(posteNom(p))})`:''}, ${fT(meta.ts)}${SB?horsPoleUI(p,'secretaire'):''}</div>`}
 
 // ---------------------------------------------------------------- Ma situation
 // Les chiffres viennent de ma_situation(), qui ne renvoie que ceux du membre connecté.

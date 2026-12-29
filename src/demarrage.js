@@ -50,5 +50,5 @@ if(!ok){DEMC=false;render()}}
 
 // Écrans qui ne sont pas encore reliés au serveur : rien n'y est enregistré.
 function pasEnregistreUI(quoi){return `<div class="c" style="border-left-color:var(--ac)"><b>🚧 ${dT('Pas encore enregistré','Not saved yet')}</b><div class="mu">${quoi}</div></div>`}
-function caisseSbUI(){return pasEnregistreUI(dT('La caisse, les amendes, les aides et les prêts ne sont pas encore enregistrés sur le serveur. Rien ne peut être saisi ici pour l’instant : tenez-les à part (cahier ou tableur) en attendant.','The cash box, fines, aid and loans are not saved on the server yet. Nothing can be entered here for now: keep track of them separately (notebook or spreadsheet) in the meantime.'))}
+function caisseSbUI(){return pasEnregistreUI(dT('Les prêts et la banque de la réunion ne sont pas encore enregistrés sur le serveur : tenez-les à part (cahier ou tableur) en attendant.','Loans and the group bank are not saved on the server yet: keep track of them separately (notebook or spreadsheet) in the meantime.'))}
 function resumeSbUI(){return pasEnregistreUI(dT('Seules les notes de séance sont enregistrées. Les montants de ce résumé (entrées, amendes, aides, présences) ne le sont pas encore et restent à zéro.','Only the session notes are saved. The amounts in this summary (entries, fines, aid, attendance) are not saved yet and stay at zero.'))}

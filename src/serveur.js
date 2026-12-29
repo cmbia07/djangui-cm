@@ -71,7 +71,7 @@ const pv=await SB.rpc('pages_visibles',{r:id});r.pv=pv.error?null:pv.data;await 
 // Les profils des autres ne sont plus lisibles : l'auteur se retrouve par sa fiche dans la réunion.
 const noms={[re.createur_id]:'Créateur'};for(const x of d.membres)if(x.utilisateur_id)noms[x.utilisateur_id]=x.nom;
 const act={INSERT:'Ajout',UPDATE:'Modification',DELETE:'Suppression'};
-r.lg=(j.data||[]).slice().reverse().map(x=>({n:noms[x.auteur_id]||'—',t:Date.parse(x.quand),s:x.table_nom.replace(/_/g,' ')+(x.mois?' · '+String(x.mois).slice(0,7):''),d:act[x.action]||x.action}));
+r.lg=(j.data||[]).slice().reverse().map(x=>({n:noms[x.auteur_id]||'—',u:x.auteur_id,t:Date.parse(x.quand),s:x.table_nom.replace(/_/g,' ')+(x.mois?' · '+String(x.mois).slice(0,7):''),d:act[x.action]||x.action}));
 if(r.lg.length){const l=r.lg[r.lg.length-1];r.lm={n:l.n,t:l.t}}
 VT=r.votes;delete r.votes;
 S.r=S.r.map(x=>x.id==id?r:sbSquelette(x));S.cur=id;LISTE=false;nw=false;MOI=null;tab='mois';REGV=false
