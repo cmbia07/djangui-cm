@@ -2,7 +2,7 @@
 // et retrait d'un membre avec l'accord du bureau. Le serveur vérifie tous les droits ; l'écran n'affiche
 // les boutons qu'à ceux que le serveur acceptera.
 const POSTES=[['president','Président'],['secretaire','Secrétaire'],['censeur','Censeur'],['tresorier','Trésorier']];
-let ORDC=false,COT={cle:'',lignes:null,attente:false,msg:''},VANN=null,RETC=null,RETV={fiche:'',raison:''};
+let ORDC=false,ORDA={},COT={cle:'',lignes:null,attente:false,msg:''},VANN=null,RETC=null,RETV={fiche:'',raison:''};
 
 // Numéro du mois d'une date du serveur (AAAA-MM-JJ), compté depuis le début de la réunion.
 const e3Idx=(r,s)=>idx(String(s).slice(0,7))-idx(r.d0);
@@ -34,27 +34,50 @@ return `<h2>Bureau du tour ${t.numero}</h2><div class="c">${POSTES.map(([k,l])=>
 function e3Designer(p,fiche){return e3Rpc('designer_poste',{r:R().id,p,fiche:fiche||null})}
 
 // ---------------------------------------------------------------- Ordre de passage (onglet Calendrier)
+// Onglet Ordre : en haut les membres sans mois, puis chaque mois avec ses membres.
+// Pendant la préparation, le créateur ou le bureau placent, changent, échangent ou retirent (ORDA : l'action ouverte).
 function ordreUI(r){const t=entTour(r);if(!t)return '<div class="c"><span class="mu">Aucun tour en cours.</span></div>';
-const o=e3Ordre(r),moi=entMoi(r),d=Math.max(0,e3Idx(r,t.debut)),edit=txPrepare(r)&&!r.off;
+const o=e3Ordre(r),moi=entMoi(r),d=Math.max(0,e3Idx(r,t.debut)),edit=txPrepare(r)&&!r.off,fige=t.etat!='preparation'&&!r.off&&(r.role=='createur'||txBureau(r));
 const fin=Math.max(periodN(r)-1,...o.map(x=>e3Idx(r,x.mois))),mois=Array.from({length:Math.max(0,fin-d+1)},(_,k)=>d+k);
-const mien=moi&&o.find(x=>x.membre_id==moi.id),places=new Set(o.map(x=>x.membre_id)),reste=r.mem.filter(m=>!sab(r,m.id)&&!places.has(m.id));
+const mien=moi&&o.find(x=>x.membre_id==moi.id),places=new Set(o.map(x=>x.membre_id)),reste=r.mem.filter(m=>!sab(r,m.id)&&!places.has(m.id)),sabs=r.mem.filter(m=>sab(r,m.id));
+const opt=(sel)=>mois.map(j=>`<option value="${j}"${j==sel?' selected':''}>${mlab(j,LG)}</option>`).join('');
 let h=`<h2>Ordre de passage — tour ${t.numero}</h2>`;h+=dureeUI(r);
 if(moi)h+=`<div class="c" style="border-left-color:var(--ac)">${mien?`⭐ Votre mois : <b>${mlab(e3Idx(r,mien.mois),'fr')}</b>`:'<span class="mu">Vous n’avez pas encore de mois.</span>'}</div>`;
-h+=`<div class="c">${mois.map(j=>{const b=e3Benef(r,j);return `<div class="r"><span>${mlab(j,'fr')}</span><b>${b.length?b.map(id=>(moi&&id==moi.id?'⭐ ':'')+esc(e3Nom(r,id))).join(' + '):'<span class="mu">—</span>'}</b></div>`}).join('')}</div>`;
+if(t.etat!='preparation')h+=`<div class="c" style="border-left-color:var(--mu)">🔒 ${dT('L’ordre est figé. Un changement demandera l’accord du bureau (bientôt).','The order is locked. A change will require the committee’s agreement (coming soon).')}</div>`;
+// Les membres sans mois
+if(edit){h+=`<h2>${dT('Pas encore placés','Not placed yet')} (${reste.length})</h2><div class="c">`+(reste.map(m=>`<div class="r"><b>${esc(m.n)}</b><span style="display:flex;gap:6px;flex-wrap:wrap"><select class="ac" id="ord-${m.id}" style="width:auto;margin:0"><option value="">${dT('Mois…','Month…')}</option>${opt(-1)}</select><button class="ac" onclick="e3PlacerSur('${m.id}')">${dT('Placer sur un mois','Place on a month')}</button></span></div>`).join('')||`<span class="mu">${dT('Tous les membres ont un mois.','Every member has a month.')}</span>`)
++(sabs.length?`<div class="mu" style="margin-top:6px">🌴 ${dT('En année sabbatique, pas dans l’ordre','On sabbatical, not in the order')} : ${sabs.map(m=>esc(m.n)).join(', ')}</div>`:'')+'</div>'}
+// Les mois
+h+=`${edit?`<h2>${dT('Les mois','The months')}</h2>`:''}<div class="c">${mois.map(j=>{const b=e3Benef(r,j);let l=`<div class="r"${edit||fige?' style="border:0"':''}><span>${mlab(j,'fr')}</span><b>${b.length?b.map(id=>(moi&&id==moi.id?'⭐ ':'')+esc(e3Nom(r,id))).join(' + '):'<span class="mu">—</span>'}</b></div>`;
+if(edit||fige)l+=b.map(id=>ordreActionsUI(r,id,j,o,opt,!edit)).join('');
+return edit||fige?`<div style="border-bottom:1px solid var(--bd);padding-bottom:4px">${l}</div>`:l}).join('')}</div>`;
 if(t.etat=='en_cours'&&e3Ajoute(r)&&reste.length)h+=`<h2>${dT('Membres sans mois','Members without a month')}</h2><div class="c"><div class="mu">${dT('Donnez-leur un mois à venir, avec la raison. Ils devront régulariser les mois déjà passés.','Give them an upcoming month, with the reason. They will have to catch up on past months.')}</div>${reste.map(m=>`<div style="padding:8px 0;border-bottom:1px solid var(--bd)"><b>${esc(m.n)}</b><select class="ac" id="pn-${m.id}"><option value="">${dT('Mois de réception…','Receiving month…')}</option>${accMoisLibres(r).map(j=>`<option value="${j}">${mlab(j,LG)}${j>e3FinIdx(r)?dT(' (mois ajouté à la fin)',' (month added at the end)'):''}</option>`).join('')}</select><input class="ac" id="pr-${m.id}" placeholder="${dT('Raison (obligatoire)','Reason (required)')}"><button class="ac" onclick="e3PlacerNouveau('${m.id}')">${dT('Placer','Place')}</button></div>`).join('')}</div>`;
 if(reste.length&&!edit)h+=`<div class="mu">Pas encore placé${reste.length>1?'s':''} : ${reste.map(m=>esc(m.n)).join(', ')}</div>`;
-if(edit){h+=`<h2>Préparer l’ordre</h2><div class="c"><div class="mu">Choisissez un mois pour chaque membre. Plusieurs membres peuvent recevoir le même mois.</div>${r.mem.filter(m=>!sab(r,m.id)).map(m=>{const x=o.find(y=>y.membre_id==m.id),cur=x?e3Idx(r,x.mois):-1;
-return `<div class="r"><span>${esc(m.n)}</span><select class="ac" id="ord-${m.id}" style="width:auto" onchange="e3Placer('${m.id}',this.value)"><option value="">—</option>${mois.map(j=>`<option value="${j}"${j==cur?' selected':''}>${mlab(j,'fr')}</option>`).join('')}</select></div>`}).join('')||'<span class="mu">Ajoutez d’abord des membres.</span>'}
-<button class="ac${ORDC?'':' g'}" style="margin-top:8px" onclick="e3Tirer()">${ORDC?'Confirmer : remplacer l’ordre par un tirage au sort':'🎲 Tirer au sort'}</button>${ORDC?'<div class="mu">Le tirage remplace tout l’ordre actuel : un membre par mois, à partir du début du tour.</div>':''}</div>`}
-else h+=`<div class="mu">${t.etat=='preparation'?'L’ordre est préparé par le créateur ou le bureau.':'Le tour a commencé : l’ordre est figé 🔒'}</div>`;
+if(edit)h+=`<div class="c"><button class="ac${ORDC?'':' g'}" onclick="e3Tirer()">${ORDC?'Confirmer : remplacer l’ordre par un tirage au sort':'🎲 Tirer au sort'}</button>${ORDC?'<div class="mu">Le tirage remplace tout l’ordre actuel : un membre par mois, à partir du début du tour.</div>':''}</div>`;
+else if(t.etat=='preparation')h+='<div class="mu">L’ordre est préparé par le créateur ou le bureau.</div>';
 return h}
+// Dans l'onglet Membres, pendant la préparation : où en est l'ordre, et le lien pour le refaire.
+function ordreLienUI(r){const t=entTour(r);if(!t||t.etat!='preparation'||!txPrepare(r)||r.off)return '';const p=new Set(e3Ordre(r).map(x=>x.membre_id)),n=r.mem.filter(m=>!sab(r,m.id)&&!p.has(m.id)).length;
+return `<h2>${dT('Ordre de passage','Order of turns')}</h2><div class="c"><div>${dT(`${p.size} membre(s) placé(s)${n?`, ${n} pas encore placé(s)`:''}.`,`${p.size} member(s) placed${n?`, ${n} not placed yet`:''}.`)}</div><button class="ac" style="margin-top:8px" onclick="go('cal')">🗓️ ${dT('Refaire l’ordre de passage','Edit the order of turns')}</button></div>`}
+// Les boutons d'un membre placé. Après le démarrage, ils restent visibles mais grisés.
+function ordreActionsUI(r,id,j,o,opt,gris){const m=e3Fiche(r,id),n=esc(e3Nom(r,id)),autres=o.filter(x=>x.membre_id!=id&&e3Idx(r,x.mois)!=j);
+const btn=(txt,act,cls)=>gris?`<button class="${cls||'g'}" disabled>${txt}</button>`:`<button class="ac ${cls||'g'}" onclick="${act}">${txt}</button>`;
+let l=`<div class="r" style="border:0;padding:2px 0 2px 12px;flex-wrap:wrap"><span class="mu">${n}</span><span style="display:flex;gap:6px;flex-wrap:wrap">${btn(dT('Changer le mois','Change month'),`ORDA={id:'${id}',a:'mois'};render()`)}${btn(dT('Échanger avec…','Swap with…'),`ORDA={id:'${id}',a:'ech'};render()`)}${btn(dT('Retirer de l’ordre','Remove from order'),`e3Placer('${id}','')`,'x')}</span></div>`;
+if(gris||!m||ORDA.id!=id)return l;
+if(ORDA.a=='mois')l+=`<div class="r" style="border:0;padding-left:12px"><select class="ac" id="ord-${id}" style="width:auto;margin:0">${opt(j)}</select><span><button class="ac" onclick="e3Placer('${id}',v('ord-${id}'))">${dT('Valider','Confirm')}</button> <button class="ac g" onclick="ORDA={};render()">${dT('Annuler','Cancel')}</button></span></div>`;
+if(ORDA.a=='ech')l+=autres.length?`<div class="r" style="border:0;padding-left:12px"><select class="ac" id="ech-${id}" style="width:auto;margin:0">${autres.map(x=>`<option value="${x.membre_id}">${esc(e3Nom(r,x.membre_id))} (${mlab(e3Idx(r,x.mois),LG)})</option>`).join('')}</select><span><button class="ac" onclick="e3Echanger('${id}',v('ech-${id}'))">${dT('Échanger','Swap')}</button> <button class="ac g" onclick="ORDA={};render()">${dT('Annuler','Cancel')}</button></span></div>`
+:`<div class="mu" style="padding-left:12px">${dT('Aucun autre membre placé sur un autre mois.','No other member placed on another month.')}</div>`;
+return l}
 // La durée du tour : affichée à tous ; le créateur et le président la changent.
 function dureeUI(r){const t=entTour(r),d=Math.max(0,e3Idx(r,t.debut)),f=e3FinIdx(r),n=f-d+1,p=e3Ajoute(r);
 return `<div class="c"><b>📆 ${dT('Durée du tour','Length of the round')}</b><div style="margin-top:4px">${dT(`De ${mlab(d,LG)} à ${mlab(f,LG)} : ${n} mois`,`From ${mlab(d,LG)} to ${mlab(f,LG)}: ${n} months`)}</div>${p?`<div class="seg" style="margin-top:8px;flex-wrap:wrap"><button class="ac" onclick="e3Fin(${f+1})">+ ${dT('1 mois','1 month')}</button><button class="ac g" onclick="e3Fin(${f-1})">− ${dT('1 mois','1 month')}</button></div><div class="mu" style="margin-top:8px">${dT('Ou choisissez le dernier mois :','Or choose the last month:')}</div><input class="ac" type="month" id="finm" value="${txMois(r,f).slice(0,7)}" onchange="e3Fin(null)"><div class="mu" style="margin-top:4px">${dT('Le tour ne peut pas finir avant le mois du dernier bénéficiaire.','The round cannot end before the last beneficiary’s month.')}</div>`:''}</div>`}
 function e3Fin(j){const r=R(),m=j==null?(v('finm')?v('finm')+'-01':''):txMois(r,j);if(!m)return;return e3Rpc('changer_fin',{r:r.id,fin:m})}
 function e3PlacerNouveau(id){const r=R(),j=v('pn-'+id),raison=v('pr-'+id);if(j===''){ERR=dT('Choisissez le mois.','Choose the month.');render();return}if(raison.length<3){ERR=dT('Écrivez la raison.','Write the reason.');render();return}
 return e3Rpc('placer_nouveau',{r:r.id,fiche:id,m:txMois(r,+j),raison})}
-function e3Placer(fiche,j){const r=R();return e3Rpc('placer_ordre',{r:r.id,fiche,m:j===''?null:txMois(r,+j)})}
+function e3Placer(fiche,j){const r=R();ORDA={};return e3Rpc('placer_ordre',{r:r.id,fiche,m:j===''?null:txMois(r,+j)})}
+function e3PlacerSur(fiche){const j=v('ord-'+fiche);if(j===''){ERR=dT('Choisissez le mois.','Choose the month.');render();return}return e3Placer(fiche,j)}
+function e3Echanger(a,b){const r=R();ORDA={};if(!b)return;return accAction(async()=>{const {error}=await SB.rpc('echanger_ordre',{r:r.id,a,b});
+if(error)throw error.code=='PGRST202'?{message:dT('Le serveur n’a pas encore reçu cette mise à jour.','The server has not received this update yet.')}:error;await e3Recharger()})}
 function e3Tirer(){if(!ORDC){ORDC=true;render();return}ORDC=false;return e3Rpc('tirer_ordre',{r:R().id})}
 
 // ---------------------------------------------------------------- Cotisations (onglet Mois)
