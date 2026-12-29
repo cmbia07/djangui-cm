@@ -143,6 +143,12 @@ function e3Repondre(d,accord){return e3Rpc('repondre_retrait',{r:R().id,demande:
 const e3PeutSupprimer=r=>{const t=entTour(r);return !!(SB&&r.role=='createur'&&!r.off&&t&&t.etat=='preparation')};
 let SUPOK='';
 // Dans la ligne de chaque membre, sauf sa propre fiche : un bouton, puis une confirmation qui dit ce qui va se passer.
+// ---------------------------------------------------------------- Année sabbatique (liste des membres)
+// Le créateur, pendant la préparation : un bouton par membre, autant de fois qu'il veut. Le serveur l'inscrit dans l'historique.
+function sabBoutonUI(r,m){if(!e3PeutSupprimer(r))return '';const s=sab(r,m.id);
+return `<button class="ac ${s?'':'g'}" onclick="e3Sabbatique('${m.id}',${!s})">${s?'↩️ '+dT('Remettre à la cotisation','Back to contributing'):'🌴 '+dT('En année sabbatique','Sabbatical year')}</button>`}
+function e3Sabbatique(id,on){const r=R();return accAction(async()=>{const {error}=await SB.rpc('changer_sabbatique',{r:r.id,fiche:id,sabbatique:on});
+if(error)throw error.code=='PGRST202'?{message:dT('Le serveur n’a pas encore reçu cette mise à jour.','The server has not received this update yet.')}:error;await e3Recharger()})}
 function supprimerUI(r,m){if(!e3PeutSupprimer(r)||(m.u&&m.u===ME))return '';
 if(RETC!='del-'+m.id)return `<button class="ac x" onclick="e3Supprimer('${m.id}')">🗑️ ${dT('Supprimer','Delete')}</button>`;
 const verse=((r.lotA||{}).versements||[]).some(x=>x.membre_id==m.id&&!x.annule_le);

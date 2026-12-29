@@ -21,7 +21,8 @@ const r={id:re.id,n:re.nom,dv:re.monnaie,mt:+re.cotisation||0,rp:+re.cotisation_
 fr:{abs:+re.amende_absence||0,lb:+re.amende_retard_fixe||0,lh:+re.amende_retard_heure||0,co:!!re.amendes_consecutives,cn:+re.consecutives_seuil||2,ca:+re.amende_consecutive||0,cot:+re.amende_cotisation||0},
 ln:{on:!!re.prets_actifs,mois:+re.pret_duree_mois||3,taux:+re.pret_taux||0},bk:{on:!!re.banque_active,t:+re.banque_taux||0},vl:{on:!!re.avis_actif,anon:!!re.avis_anonyme},
 tiers:[],mem:[],anc:[],sab:{},cot:{},cota:{},cotr:{},cotra:{},be:{},bm:{},sd:{},sh:{},at:{},lt:{},wv:{},fi:[],en:[],am:[],lo:[],bd:[],no:{},cr:{},ai:{},w:[],bu:{},lg:[],vat:{},pa:!!re.pin_actif,
-mode:re.mode_cotisation||'',cmin:+re.cotisation_minimum||0,ins:+re.inscription||0,fo:+re.fonds_montant||0,rang:+re.seance_rang||3,jr:Array.isArray(re.jours_seance)?re.jours_seance:[],rle:re.regles_le||null,mv:!!re.montants_variables};
+mode:re.mode_cotisation||'',cmin:+re.cotisation_minimum||0,ins:+re.inscription||0,fo:+re.fonds_montant||0,rang:+re.seance_rang||3,jr:Array.isArray(re.jours_seance)?re.jours_seance:[],rle:re.regles_le||null,mv:!!re.montants_variables,
+vis:{caisse:re.vis_caisse||'tous',amendes:re.vis_amendes||'tous',aides:re.vis_aides||'tous',prets:re.vis_prets||'tous',comptes_rendus:re.vis_comptes_rendus||'tous',telephones:re.vis_telephones||(re.telephones_bureau_seulement===false?'tous':'bureau'),historique:re.vis_historique||'bureau'}};
 if(re.telephones_bureau_seulement===false)r.hp=false;
 r.tiers=t('paliers').map(x=>({id:x.id,n:x.nom,a:+x.montant}));
 const tel={},hist={};for(const x of t('membres_contacts'))tel[x.membre_id]=x.telephone;
@@ -38,7 +39,7 @@ for(const x of t('cotisations')){const k=mi(x.mois)+'-'+x.membre_id;if(x.type=='
 for(const x of t('presences')){const k=mi(x.mois)+'-'+x.membre_id;r.at[k]=st[x.statut];if(x.statut!='present')r.lt[k]={h:+x.heures_retard||1,ag:!!x.agent_envoye,ex:!!x.excuse,t:hm(x.heure_arrivee)}}
 r.fi=t('amendes').map(x=>{const o={id:x.id,mid:x.membre_id,l:x.motif,a:+x.montant,m:mi(x.mois),p:!!x.payee};if(x.cle_auto)o.auto=x.cle_auto;return o});
 for(const x of t('amendes_levees'))r.wv[x.cle_auto]=true;
-for(const x of t('comptes_rendus')){const m=mi(x.mois);if(x.deroule)r.no[m]=x.deroule;if(x.decisions||x.a_suivre||x.modifie_le)r.cr[m]={d:x.decisions||'',n:x.a_suivre||''};if(x.modifie_le){const p=t('membres').find(y=>y.id==x.modifie_par);r.cr[m].a=(p&&p.nom)||'le créateur';r.cr[m].ts=Date.parse(x.modifie_le)}}
+for(const x of t('comptes_rendus')){const m=mi(x.mois);if(x.deroule)r.no[m]=x.deroule;if(x.decisions||x.a_suivre||x.modifie_le)r.cr[m]={d:x.decisions||'',n:x.a_suivre||''};if(x.modifie_le){const p=t('membres').find(y=>y.id==x.modifie_par);r.cr[m].a=(p&&p.nom)||'le créateur';r.cr[m].ts=Date.parse(x.modifie_le);r.cr[m].p=x.modifie_poste||null}}
 r.en=t('caisse_entrees').map(x=>({id:x.id,l:x.motif,a:+x.montant,m:mi(x.mois)}));
 r.am=t('aides').map(x=>({id:x.id,mid:x.membre_id,t:x.type,a:+x.montant,m:mi(x.mois)}));
 const rb={};for(const x of t('remboursements'))(rb[x.pret_id]=rb[x.pret_id]||[]).push(mi(x.mois));
@@ -64,7 +65,9 @@ if(!re){await sbListe();const x=S.r.find(y=>y.id==id);if(pinRequis(x))PINV={id,m
 const d={};await Promise.all(SB_TABLES.map(async([t,o,c])=>{d[t]=await sbTout(t,o,id,c)}));
 const nms=await SB.rpc('noms_membres',{r:id});if(nms.error)throw nms.error;const nmx={};for(const x of nms.data||[])nmx[x.membre_id]=x;for(const x of d.membres){const y=nmx[x.id]||{};x.nom=y.nom_affiche||'Membre';x.nom_reel=y.nom_reel||null}
 const j=await SB.from('journal').select('*').eq('reunion_id',id).order('quand',{ascending:false}).limit(25);if(j.error)throw j.error;
-const r=versPrototype(re,d);r.role=role;r.pin=av.pin;await accCharger(r);
+const r=versPrototype(re,d);r.role=role;r.pin=av.pin;
+// Ce que le serveur laisse voir. Sans la mise à jour du serveur, rien n'est caché à l'écran.
+const pv=await SB.rpc('pages_visibles',{r:id});r.pv=pv.error?null:pv.data;await accCharger(r);
 // Les profils des autres ne sont plus lisibles : l'auteur se retrouve par sa fiche dans la réunion.
 const noms={[re.createur_id]:'Créateur'};for(const x of d.membres)if(x.utilisateur_id)noms[x.utilisateur_id]=x.nom;
 const act={INSERT:'Ajout',UPDATE:'Modification',DELETE:'Suppression'};
