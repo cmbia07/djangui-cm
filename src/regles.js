@@ -17,10 +17,13 @@ const regRang=n=>LG=='en'?['1st','2nd','3rd','4th','5th (or last)'][n-1]:['1re',
 // Une liste de [titre, texte] : sert à l'écran, au règlement proposé et à l'écran « J'accepte ».
 function regLignes(r){const l=[],fr=r.fr||{},ln=r.ln||{},bk=r.bk||{},aj=(a,b,v)=>l.push([dT(a,b),v]);
 if(r.mode=='libre')aj('Cotisation','Contribution',dT('montant libre','free amount')+(r.cmin>0?dT(`, au moins ${f(r.cmin)}`,`, at least ${f(r.cmin)}`):''));
-else if(r.mode=='par_membre'){const g={};for(const m of r.mem)if(!sab(r,m.id)){const a=mamt(r,m);(g[a]=g[a]||[]).push(m.n)}
-const k=Object.keys(g).sort((a,b)=>b-a);aj('Cotisation par mois','Monthly contribution',k.map(a=>+a>0?`${f(+a)} : ${g[a].join(', ')}`:`${dT('montant à fixer','amount to be set')} : ${g[a].join(', ')}`).join('\n')||(r.mt>0?f(r.mt):dT('à fixer','to be set')))}
+else if(r.mode=='par_membre'){const autres=r.mem.some(m=>!sab(r,m.id)&&nomPoids(r,m)==null);
+aj('Cotisation par mois','Monthly contribution',[r.dn?dT(`Un nom : ${r.mt>0?f(r.mt):'à fixer'} par mois`,`One name: ${r.mt>0?f(r.mt):'to be set'} per month`):dT(`Montant habituel : ${r.mt>0?f(r.mt):'à fixer'} par mois`,`Usual amount: ${r.mt>0?f(r.mt):'to be set'} per month`),
+r.dn?dT(`Demi-nom : ${f(r.dm)} par mois ; deux demi-noms se partagent un mois à parts égales`,`Half name: ${f(r.dm)} per month; two half names share a month equally`):'',
+autres?dT('Certains membres ont un autre montant, fixé avant le lancement','Some members have another amount, set before the launch'):''].filter(Boolean).join('\n'))}
 else aj('Cotisation par mois','Monthly contribution',r.mt>0?f(r.mt)+dT(' par membre',' per member'):dT('à fixer','to be set'));
 if(r.mv&&r.mode!='libre')aj('Changement de montant','Change of amount',dT('possible pendant le tour, à partir d’un mois à venir, décidé par le bureau avec une raison','possible during the round, from an upcoming month, decided by the committee with a reason'));
+if(nomsActifs(r))aj('Durée du tour','Length of the round',r.dur=='noms'?dT('calculée d’après le nombre de noms : un mois par nom entier','calculated from the number of names: one month per whole name'):dT('fixée par le créateur','set by the creator'));
 if(r.rp>0)aj('Repas','Meal',f(r.rp)+dT(' par membre et par mois',' per member per month'));
 const s=r.mem.filter(m=>sab(r,m.id));if(s.length)aj('Année sabbatique','Sabbatical year',s.map(m=>m.n).join(', '));
 if((r.jr||[]).length)aj('Séances','Sessions',dT(`${regRang(r.rang)} semaine du mois : `,`${regRang(r.rang)} week of the month: `)+r.jr.map(x=>`${dT(jourNom(x.j).toLowerCase(),jourNom(x.j))} ${dT('à','at')} ${regHeure(x.h)}`).join(dT(' ou ',' or ')));
@@ -74,7 +77,7 @@ ${regNouveau(r)?`<div class="c" style="border-left-color:var(--pr)"><b>🔔 ${dT
 
 // ---------------------------------------------------------------- Le formulaire du créateur
 function regBrouillon(r){const fr=r.fr,n=x=>+x>0?String(x):'',d={id:r.id,dv:r.dv,mode:r.mode||'fixe',mt:n(r.mt),min:n(r.cmin),rp:n(r.rp),ins:n(r.ins),fo:n(r.fo),
-abs:n(fr.abs),lb:n(fr.lb),lh:n(fr.lh),cot:n(fr.cot),co:fr.co,cn:String(fr.cn),ca:n(fr.ca),rang:String(r.rang||3),jr:{},ai:{},lnon:r.ln.on,lnmois:String(r.ln.mois),lntaux:n(r.ln.taux),bkon:r.bk.on,bkt:n(r.bk.t),vlon:r.vl.on,vlanon:r.vl.anon,mv:!!r.mv,vis:{...VIS_DEF,...(r.vis||{})},mem:{}};
+abs:n(fr.abs),lb:n(fr.lb),lh:n(fr.lh),cot:n(fr.cot),co:fr.co,cn:String(fr.cn),ca:n(fr.ca),rang:String(r.rang||3),jr:{},ai:{},lnon:r.ln.on,lnmois:String(r.ln.mois),lntaux:n(r.ln.taux),bkon:r.bk.on,bkt:n(r.bk.t),vlon:r.vl.on,vlanon:r.vl.anon,mv:!!r.mv,dn:!!r.dn,dm:n(r.dm),dur:r.dur||'main',vis:{...VIS_DEF,...(r.vis||{})},mem:{}};
 for(const x of r.jr||[])d.jr[x.j]=x.h;
 for(const k in AIDE_L)d.ai[k]={on:!!(r.ai[k]&&r.ai[k].on),a:n((r.ai[k]||{}).a)};
 for(const m of r.mem)d.mem[m.id]={c:m.mm==null?'':String(m.mm),s:sab(r,m.id)};return d}
@@ -100,7 +103,7 @@ return `<h2>📜 ${dT('Règles de la réunion','Group rules')}</h2><div class="c
 
 <h2>${dT('Cotisation','Contribution')}</h2><div class="c">${regT('Monnaie','Currency')}<select class="ac" onchange="regOption('dv',this.value)">${Object.entries(CN).map(([k,x])=>`<option value="${k}"${k==d.dv?' selected':''}>${x}</option>`).join('')}</select>
 ${regT('Façon de cotiser','Way of contributing')}<select class="ac" id="reg-mode" onchange="regOption('mode',this.value)">${modes.map(([k,x])=>`<option value="${k}"${k==d.mode?' selected':''}>${x}</option>`).join('')}</select>
-${d.mode=='libre'?regT(`Minimum par mois, en ${mon} (facultatif)`,`Monthly minimum, in ${mon} (optional)`)+regNb('min',d.min):(d.mode=='fixe'?regT(`Montant par mois, en ${mon}`,`Monthly amount, in ${mon}`):regT(`Montant habituel par mois, en ${mon}`,`Usual monthly amount, in ${mon}`))+regNb('mt',d.mt)+regCase(dT('Les montants peuvent changer pendant le tour (le bureau les change à partir d’un mois à venir, avec une raison)','Amounts may change during the round (the committee changes them from an upcoming month, with a reason)'),d.mv,"regMettre('mv',this.checked)")}
+${d.mode=='libre'?regT(`Minimum par mois, en ${mon} (facultatif)`,`Monthly minimum, in ${mon} (optional)`)+regNb('min',d.min):(d.mode=='fixe'?regT(`Montant par mois, en ${mon}`,`Monthly amount, in ${mon}`):regT(d.dn?`Montant d’un nom entier par mois, en ${mon}`:`Montant habituel par mois, en ${mon}`,d.dn?`Amount of a whole name per month, in ${mon}`:`Usual monthly amount, in ${mon}`))+regNb('mt',d.mt)+(d.mode=='par_membre'?regCase(dT('Demi-noms autorisés (deux demi-noms se partagent un mois à parts égales)','Half names allowed (two half names share a month equally)'),d.dn,"regOption('dn',this.checked)")+(d.dn?regT(`Montant d’un demi-nom par mois, en ${mon}`,`Amount of a half name per month, in ${mon}`)+regNb('dm',d.dm):''):'')+regT('Durée du tour','Length of the round')+`<select class="ac" id="reg-dur" onchange="regMettre('dur',this.value)"><option value="noms"${d.dur=='noms'?' selected':''}>${dT('Calculée d’après les noms (un mois par nom entier)','Calculated from the names (one month per whole name)')}</option><option value="main"${d.dur!='noms'?' selected':''}>${dT('Fixée à la main par le créateur','Set by hand by the creator')}</option></select>`+regCase(dT('Les montants peuvent changer pendant le tour (le bureau les change à partir d’un mois à venir, avec une raison)','Amounts may change during the round (the committee changes them from an upcoming month, with a reason)'),d.mv,"regMettre('mv',this.checked)")}
 ${regT(`Repas par membre et par mois, en ${mon}`,`Meal per member per month, in ${mon}`)}${regNb('rp',d.rp)}</div>
 
 <h2>${dT('Membres','Members')}</h2><div class="c">${d.mode=='par_membre'?`<div class="mu">${dT('Écrivez un montant seulement pour ceux qui ne paient pas le montant habituel.','Write an amount only for those who do not pay the usual amount.')}</div>`:''}<div class="mu">${dT('Année sabbatique : le membre ne cotise pas et ne reçoit pas ce tour, mais il paie le repas. Elle se change avec le bouton de chaque membre, dans la liste des membres (onglet Membres).','Sabbatical year: the member does not contribute or receive this round, but still pays the meal. It is changed with each member’s button, in the member list (Members tab).')}</div>
@@ -127,10 +130,15 @@ prets:!!d.lnon,pret_duree:d.lnon?ent(d.lnmois,dT('la durée des prêts','the loa
 if(o.jours.some(x=>!/^\d{2}:\d{2}$/.test(x.h)))faux=faux||dT('l’heure d’une séance','a session time');
 for(const k in d.ai)o.aides[k]={on:d.ai[k].on,a:nb(d.ai[k].a,dT('le montant d’une aide','an aid amount'))};
 for(const id in d.mem){const c=String(d.mem[id].c).trim();o.membres[id]={montant:c===''?null:nb(c,dT('le montant d’un membre','a member’s amount'))}}
-return {o,faux}}
-function regEnregistrer(){const {o,faux}=regPaquet();if(faux){ERR=dT('Vérifiez ','Please check ')+faux+'.';render();try{window.scrollTo(0,0)}catch(e){}return}
+const noms={demi:!!(d.dn&&d.mode=='par_membre'),demi_montant:d.dn&&d.mode=='par_membre'?nb(d.dm,dT('le montant d’un demi-nom','the half-name amount')):0,duree:d.mode=='libre'?'main':(d.dur=='noms'?'noms':'main')};
+if(noms.demi&&!(noms.demi_montant>0))faux=faux||dT('le montant d’un demi-nom','the half-name amount');
+return {o,faux,noms}}
+function regEnregistrer(){const {o,faux,noms}=regPaquet();if(faux){ERR=dT('Vérifiez ','Please check ')+faux+'.';render();try{window.scrollTo(0,0)}catch(e){}return}
 return accAction(async()=>{const r=R(),{error}=await SB.rpc('enregistrer_regles',{r:r.id,regles:JSON.stringify(o)});
 if(error)throw error.code=='PGRST202'?{message:dT('Le serveur n’a pas encore reçu la mise à jour des règles.','The server has not received the rules update yet.')}:error;
+// Noms et demi-noms : enregistrés à part. Sans la mise à jour du serveur, seul un réglage par défaut passe.
+if(noms.demi!==!!r.dn||noms.duree!==(r.dur||'main')||(noms.demi&&noms.demi_montant!==+r.dm)){const x=await SB.rpc('enregistrer_noms',{r:r.id,demi:noms.demi,demi_montant:noms.demi_montant,duree:noms.duree});
+if(x.error)throw x.error.code=='PGRST202'?{message:dT('Règles enregistrées, sauf les noms et demi-noms : le serveur n’a pas encore reçu cette mise à jour.','Rules saved, except names and half names: the server has not received this update yet.')}:x.error}
 REG=null;REGV=false;REGOK=true;await e3Recharger();try{window.scrollTo(0,0)}catch(e){}})}
 
 // Dans le Règlement : écrit les conditions à la suite du texte, que le créateur relit avant d'enregistrer.

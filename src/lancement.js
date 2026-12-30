@@ -11,16 +11,21 @@ function lanMethode(k){LANC.methode=k;render()}
 function lanRetirer(){LANC.perm=null;render()}
 function lanMelanger(ids){const a=ids.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 // Les mois de la période, à partir du début du tour.
+// En durée calculée, la fin proposée = le début + un mois par nom entier.
+function lanFinProposee(r){if(r.dur!='noms'||!nomsActifs(r))return r.d1;const d=nomsInfo(r).duree;if(!d)return r.d1;const [y,m]=r.d0.split('-').map(Number),k=y*12+m-1+d-1;return Math.floor(k/12)+'-'+String(k%12+1).padStart(2,'0')}
 function lanMois(r){const t=entTour(r),d=Math.max(0,e3Idx(r,t.debut)),f=periodN(r)-1;return Array.from({length:Math.max(0,f-d+1)},(_,k)=>d+k)}
 // L'ordre obtenu avec la méthode choisie : seuls les membres actifs hors année sabbatique.
 function lanApercu(r,methode){const el=r.mem.filter(m=>!sab(r,m.id)),mois=lanMois(r),o=e3Ordre(r),l=[];let reste=[];
 if(methode=='garder'){const pris=new Set();
 for(const m of el){const x=o.find(y=>y.membre_id==m.id),j=x?e3Idx(r,x.mois):-1;if(x&&mois.includes(j)){l.push({id:m.id,j});pris.add(j)}else reste.push(m)}
-const libres=mois.filter(j=>!pris.has(j));reste.forEach((m,k)=>{if(k<libres.length)l.push({id:m.id,j:libres[k]})});reste=reste.slice(libres.length)}
+// Un demi-nom sans mois rejoint d'abord un mois où un demi-nom est seul ; les autres vont sur les mois libres, deux demi-noms ensemble.
+const seul=j=>{const x=l.filter(y=>y.j==j);return x.length==1&&r.dn&&nomPoids(r,e3Fiche(r,x[0].id))==.5};
+for(const m of reste.slice()){if(r.dn&&nomPoids(r,m)==.5){const j=[...pris].find(seul);if(j!=null){l.push({id:m.id,j});reste=reste.filter(y=>y!==m)}}}
+const libres=mois.filter(j=>!pris.has(j)),pl=nomsPlaces(r,reste.map(m=>m.id));pl.forEach((p,k)=>{if(k<libres.length)p.forEach(id=>l.push({id,j:libres[k]}))});reste=pl.slice(libres.length).flat().map(id=>e3Fiche(r,id))}
 else{let ids;
 if(methode=='alpha')ids=el.slice().sort((a,b)=>a.n.localeCompare(b.n,LOC(),{sensitivity:'base'})||String(a.id).localeCompare(String(b.id))).map(m=>m.id);
 else{const p=LANC&&LANC.perm,ok=p&&p.length==el.length&&el.every(m=>p.includes(m.id));if(!ok&&LANC)LANC.perm=lanMelanger(el.map(m=>m.id));ids=LANC?LANC.perm:el.map(m=>m.id)}
-ids.forEach((id,k)=>{if(k<mois.length)l.push({id,j:mois[k]})});reste=ids.slice(mois.length).map(id=>e3Fiche(r,id))}
+const pl=nomsPlaces(r,ids);pl.forEach((p,k)=>{if(k<mois.length)p.forEach(id=>l.push({id,j:mois[k]}))});reste=pl.slice(mois.length).flat().map(id=>e3Fiche(r,id))}
 l.sort((a,b)=>a.j-b.j);return {l,reste,el,mois}}
 // La liste de contrôle : celle du démarrage, l'ordre venant de l'aperçu.
 function lanControles(r,a){const c=demControles(r);return {c,ok:!c.libres.length&&!c.sans.length&&a.el.length>=2&&!a.reste.length&&!!c.t&&c.t.etat=='preparation'}}
@@ -33,12 +38,13 @@ function lanUI(r){const t=entTour(r),a=lanApercu(r,LANC.methode),{c,ok}=lanContr
 const n=periodN(r),de=mlab(0,LG),fin=mlab(n-1,LG),parMois={};for(const x of a.l)(parMois[x.j]=parMois[x.j]||[]).push(x.id);
 return `<h2>🚀 ${dT('Lancer la réunion','Launch the group')}</h2>
 <div class="c"><div class="mu">${dT('Choisissez la période et le classement, vérifiez l’aperçu, puis lancez. Le lancement place les membres, démarre le tour et verrouille la réunion en une seule fois.','Choose the period and the order, check the preview, then launch. The launch places the members, starts the round and locks the group in one go.')}</div><button class="ac g" style="margin-top:8px" onclick="lanFermer()">← ${dT('Retour','Back')}</button></div>
-<h2>1. ${dT('Période','Period')}</h2><div class="c"><div class="mu">${dT('Mois de début','Start month')}</div><input class="ac" type="month" id="lan-d0" value="${esc(r.d0)}"><div class="mu">${dT('Mois de fin','End month')}</div><input class="ac" type="month" id="lan-d1" value="${esc(r.d1)}"><button class="ac g" onclick="lanPeriode()">${dT('Enregistrer la période','Save the period')}</button>
+<h2>1. ${dT('Période','Period')}</h2><div class="c"><div class="mu">${dT('Mois de début','Start month')}</div><input class="ac" type="month" id="lan-d0" value="${esc(r.d0)}"><div class="mu">${dT('Mois de fin','End month')}</div><input class="ac" type="month" id="lan-d1" value="${esc(lanFinProposee(r))}"><button class="ac g" onclick="lanPeriode()">${dT('Enregistrer la période','Save the period')}</button>
 <div class="mu" style="margin-top:6px">${dT(`Aujourd’hui : de ${de} à ${fin}, ${n} mois. Les mois hors de la période ne sont pas affichés.`,`Now: from ${de} to ${fin}, ${n} months. Months outside the period are not shown.`)}</div></div>
+${nomsResumeUI(r)}
 <h2>2. ${dT('Classement','Order')}</h2><div class="c">${LAN_M.map(([k,fr,en])=>`<button class="ac${LANC.methode==k?'':' g'}" style="margin:4px 0;display:block;width:100%;text-align:left" onclick="lanMethode('${k}')">${LANC.methode==k?'● ':'○ '}${dT(fr,en)}</button>`).join('')}
 ${LANC.methode=='sort'?`<button class="ac g" style="margin-top:6px" onclick="lanRetirer()">🎲 ${dT('Tirer à nouveau','Draw again')}</button>`:''}
 <div class="mu" style="margin-top:6px">${dT(`Seuls les membres actifs hors année sabbatique sont classés (${a.el.length}).`,`Only active members not on sabbatical are placed (${a.el.length}).`)}${sabs.length?' 🌴 '+dT('En année sabbatique','On sabbatical')+' : '+sabs.map(m=>esc(m.n)).join(', '):''}</div></div>
-<h2>3. ${dT('Aperçu de l’ordre','Preview of the order')}</h2><div class="c">${a.mois.map(j=>`<div class="r"><span>${mlab(j,LG)}</span><b>${(parMois[j]||[]).map(id=>esc(e3Nom(r,id))).join(' + ')||'<span class="mu">—</span>'}</b></div>`).join('')}
+<h2>3. ${dT('Aperçu de l’ordre','Preview of the order')}</h2><div class="c">${a.mois.map(j=>`<div class="r"><span>${mlab(j,LG)}</span><b>${(parMois[j]||[]).map(id=>esc(e3Nom(r,id))).join(' + ')||'<span class="mu">—</span>'}</b></div>${nomsMoisUI(r,j,parMois[j]||[])}`).join('')}
 ${a.reste.length?`<div class="no" style="margin-top:6px">${dT(`Pas de mois pour : ${a.reste.map(m=>esc(m.n)).join(', ')}. Allongez la période, ou placez plusieurs membres sur un même mois dans l’onglet Ordre, puis choisissez « Garder l’ordre actuel ».`,`No month for: ${a.reste.map(m=>esc(m.n)).join(', ')}. Make the period longer, or place several members on one month in the Order tab, then choose “Keep the current order”.`)}</div>`:''}</div>
 <h2>4. ${dT('Avant de lancer','Before launching')}</h2><div class="c">`
 +demLigne(!c.libres.length,c.libres.length?dT('Bureau incomplet : ','Board incomplete: ')+c.libres.map(nomP).join(', ')+dT(' à désigner',' to be appointed'):dT('Bureau complet (4 postes)','Board complete (4 positions)'))

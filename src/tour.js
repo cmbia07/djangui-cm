@@ -49,7 +49,7 @@ if(edit){h+=`<h2>${dT('Pas encore placés','Not placed yet')} (${reste.length})<
 +(sabs.length?`<div class="mu" style="margin-top:6px">🌴 ${dT('En année sabbatique, pas dans l’ordre','On sabbatical, not in the order')} : ${sabs.map(m=>esc(m.n)).join(', ')}</div>`:'')+'</div>'}
 // Les mois
 h+=`${edit?`<h2>${dT('Les mois','The months')}</h2>`:''}<div class="c">${mois.map(j=>{const b=e3Benef(r,j);let l=`<div class="r"${edit||fige?' style="border:0"':''}><span>${mlab(j,'fr')}</span><b>${b.length?b.map(id=>(moi&&id==moi.id?'⭐ ':'')+esc(e3Nom(r,id))).join(' + '):'<span class="mu">—</span>'}</b></div>`;
-if(edit||fige)l+=b.map(id=>ordreActionsUI(r,id,j,o,opt,!edit)).join('');
+l+=nomsMoisUI(r,j,b);if(edit||fige)l+=b.map(id=>ordreActionsUI(r,id,j,o,opt,!edit)).join('');
 return edit||fige?`<div style="border-bottom:1px solid var(--bd);padding-bottom:4px">${l}</div>`:l}).join('')}</div>`;
 if(t.etat=='en_cours'&&e3Ajoute(r)&&reste.length)h+=`<h2>${dT('Membres sans mois','Members without a month')}</h2><div class="c"><div class="mu">${dT('Donnez-leur un mois à venir, avec la raison. Ils devront régulariser les mois déjà passés.','Give them an upcoming month, with the reason. They will have to catch up on past months.')}</div>${reste.map(m=>`<div style="padding:8px 0;border-bottom:1px solid var(--bd)"><b>${esc(m.n)}</b><select class="ac" id="pn-${m.id}"><option value="">${dT('Mois de réception…','Receiving month…')}</option>${accMoisLibres(r).map(j=>`<option value="${j}">${mlab(j,LG)}${j>e3FinIdx(r)?dT(' (mois ajouté à la fin)',' (month added at the end)'):''}</option>`).join('')}</select><input class="ac" id="pr-${m.id}" placeholder="${dT('Raison (obligatoire)','Reason (required)')}"><button class="ac" onclick="e3PlacerNouveau('${m.id}')">${dT('Placer','Place')}</button></div>`).join('')}</div>`;
 if(reste.length&&!edit)h+=`<div class="mu">Pas encore placé${reste.length>1?'s':''} : ${reste.map(m=>esc(m.n)).join(', ')}</div>`;
@@ -168,10 +168,25 @@ let SUPOK='';
 // Dans la ligne de chaque membre, sauf sa propre fiche : un bouton, puis une confirmation qui dit ce qui va se passer.
 // ---------------------------------------------------------------- Année sabbatique (liste des membres)
 // Le créateur, pendant la préparation : un bouton par membre, autant de fois qu'il veut. Le serveur l'inscrit dans l'historique.
-function sabBoutonUI(r,m){if(!e3PeutSupprimer(r))return '';const s=sab(r,m.id);
-return `<button class="ac ${s?'':'g'}" onclick="e3Sabbatique('${m.id}',${!s})">${s?'↩️ '+dT('Remettre à la cotisation','Back to contributing'):'🌴 '+dT('En année sabbatique','Sabbatical year')}</button>`}
-function e3Sabbatique(id,on){const r=R();return accAction(async()=>{const {error}=await SB.rpc('changer_sabbatique',{r:r.id,fiche:id,sabbatique:on});
-if(error)throw error.code=='PGRST202'?{message:dT('Le serveur n’a pas encore reçu cette mise à jour.','The server has not received this update yet.')}:error;await e3Recharger()})}
+// Année sabbatique et montant d'un membre : le créateur ou le bureau, avant le lancement, avec une raison.
+let SABR=null,MTMB=null;
+const e3PeutPreparer=r=>!!(SB&&r&&!r.off&&txPrepare(r));
+const e3Pas=e=>e.code=='PGRST202'?{message:dT('Le serveur n’a pas encore reçu cette mise à jour.','The server has not received this update yet.')}:e;
+function sabBoutonUI(r,m){if(!e3PeutPreparer(r))return '';const s=sab(r,m.id),lib=s?'↩️ '+dT('Remettre à la cotisation','Back to contributing'):'🌴 '+dT('En année sabbatique','Sabbatical year');
+if(SABR==m.id)return `<span style="display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%"><input class="ac" id="sabr-${m.id}" maxlength="500" placeholder="${dT('Raison (obligatoire)','Reason (required)')}"><button class="ac" onclick="e3Sabbatique('${m.id}',${!s})">${dT('Confirmer','Confirm')} : ${lib}</button><button class="ac g" onclick="SABR=null;render()">${dT('Annuler','Cancel')}</button></span>`;
+return `<button class="ac ${s?'':'g'}" onclick="e3Sabbatique('${m.id}',${!s})">${lib}</button>`+montantMembreUI(r,m)}
+// Sans raison : ouvre le champ de la raison ; avec la raison : enregistre.
+function e3Sabbatique(id,on,raison){const r=R();if(raison===undefined){if(SABR!==id){SABR=id;MTMB=null;ERR='';render();return}raison=v('sabr-'+id)}
+raison=String(raison||'').trim();if(raison.length<3){ERR=dT('Écrivez la raison.','Write the reason.');render();return}
+return accAction(async()=>{const {error}=await SB.rpc('changer_sabbatique',{r:r.id,fiche:id,sabbatique:on,raison});if(error)throw e3Pas(error);SABR=null;await e3Recharger()})}
+function montantMembreUI(r,m){if(r.mode!='par_membre'||sab(r,m.id))return '';
+if(MTMB!=m.id)return `<button class="ac g" onclick="MTMB='${m.id}';SABR=null;ERR='';render()">💶 ${dT('Montant','Amount')}</button>`;
+const a=+mbase(r,m)||0,k=a==+r.mt?'n':r.dn&&a==+r.dm?'d':'a';
+return `<span style="display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%"><select class="ac" id="mtmc-${m.id}"><option value="n"${k=='n'?' selected':''}>${dT('Nom entier','Whole name')} (${f(r.mt)})</option>${r.dn?`<option value="d"${k=='d'?' selected':''}>${dT('Demi-nom','Half name')} (${f(r.dm)})</option>`:''}<option value="a"${k=='a'?' selected':''}>${dT('Autre montant','Other amount')}</option></select><input class="ac" id="mtma-${m.id}" type="number" inputmode="decimal" min="0" step="any" value="${k=='a'?esc(String(a)):''}" placeholder="${dT('Autre montant','Other amount')}"><input class="ac" id="mtmr-${m.id}" maxlength="500" placeholder="${dT('Raison (obligatoire)','Reason (required)')}"><button class="ac" onclick="e3Montant('${m.id}')">${dT('Changer le montant','Change the amount')}</button><button class="ac g" onclick="MTMB=null;render()">${dT('Annuler','Cancel')}</button></span>`}
+function e3Montant(id){const r=R(),c=v('mtmc-'+id),raison=v('mtmr-'+id).trim();let montant=null;
+if(c=='d')montant=+r.dm;else if(c=='a'){montant=+String(v('mtma-'+id)).replace(',','.');if(!(montant>0)){ERR=dT('Indiquez le montant.','Enter the amount.');render();return}}
+if(raison.length<3){ERR=dT('Écrivez la raison.','Write the reason.');render();return}
+return accAction(async()=>{const {error}=await SB.rpc('changer_montant_membre',{r:r.id,fiche:id,montant,raison});if(error)throw e3Pas(error);MTMB=null;await e3Recharger()})}
 function supprimerUI(r,m){if(!e3PeutSupprimer(r)||(m.u&&m.u===ME))return '';
 if(RETC!='del-'+m.id)return `<button class="ac x" onclick="e3Supprimer('${m.id}')">🗑️ ${dT('Supprimer','Delete')}</button>`;
 const verse=((r.lotA||{}).versements||[]).some(x=>x.membre_id==m.id&&!x.annule_le);
